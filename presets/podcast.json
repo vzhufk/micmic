@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Podcast",
+  "description": "Even, slightly brighter voice levelled for spoken-word recordings (about -18 dB).",
+  "voice": {"hpf_hz":80,"gate_margin_db":6,"gate_depth_db":10,"expander_ratio":2,"target_db":-18,"comp_ratio":3,"comp_attack_ms":10,"comp_release_ms":120,"ceiling_db":-1.5,"eq":[{"on":true,"kind":"peak","freq_hz":250,"gain_db":-2,"q":1.2},{"on":true,"kind":"peak","freq_hz":4000,"gain_db":2,"q":1.0},{"on":true,"kind":"high_shelf","freq_hz":10000,"gain_db":2,"q":0.707}],"deess":{"on":true,"freq_hz":6500,"thresh_db":-12,"max_db":8}}
+}

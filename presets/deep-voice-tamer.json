@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Deep-voice tamer",
+  "description": "For low voices that sound boomy or muddy, especially close to a directional mic.",
+  "voice": {"hpf_hz":100,"comp_ratio":3,"eq":[{"on":true,"kind":"peak","freq_hz":140,"gain_db":-3,"q":1.0},{"on":true,"kind":"peak","freq_hz":280,"gain_db":-2,"q":1.2},{"on":true,"kind":"peak","freq_hz":3500,"gain_db":2,"q":1.0}],"deess":{"on":true,"freq_hz":6000,"thresh_db":-12,"max_db":6}}
+}

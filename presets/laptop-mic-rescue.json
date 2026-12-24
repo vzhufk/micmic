@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Laptop-mic rescue",
+  "description": "Removes the boxy, hollow sound of built-in mics and adds clarity. Strong low cut for desk and fan noise.",
+  "voice": {"hpf_hz":140,"gate_margin_db":8,"gate_depth_db":15,"expander_ratio":3,"target_db":-20,"max_gain_db":20,"comp_ratio":4,"comp_attack_ms":5,"comp_release_ms":100,"eq":[{"on":true,"kind":"peak","freq_hz":500,"gain_db":-4,"q":1.8},{"on":true,"kind":"peak","freq_hz":1000,"gain_db":-2,"q":2.0},{"on":true,"kind":"peak","freq_hz":3500,"gain_db":3,"q":1.0},{"on":true,"kind":"low_pass","freq_hz":10000,"gain_db":0,"q":0.707}],"deess":{"on":true,"freq_hz":6500,"thresh_db":-12,"max_db":6},"denoise":{"mode":"rnnoise","amount":60}}
+}

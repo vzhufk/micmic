@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Neutral",
+  "description": "Light touch: low cut, gentle expander and compressor, no tone change. A clean starting point.",
+  "voice": {"hpf_hz":80,"gate_margin_db":8,"gate_depth_db":10,"expander_ratio":2,"target_db":-20,"comp_thresh_db":-18,"comp_ratio":2,"comp_attack_ms":10,"comp_release_ms":100,"ceiling_db":-1}
+}

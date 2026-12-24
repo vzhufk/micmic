@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Bluetooth headset",
+  "description": "For narrow-band headsets (nothing above about 8 kHz): firm low cut and clarity in the 1-4 kHz band where it counts; no air, no de-esser.",
+  "voice": {"hpf_hz":150,"gate_margin_db":8,"gate_depth_db":12,"expander_ratio":2,"target_db":-20,"comp_ratio":3,"eq":[{"on":true,"kind":"peak","freq_hz":400,"gain_db":-2,"q":1.4},{"on":true,"kind":"peak","freq_hz":2000,"gain_db":2,"q":1.0},{"on":true,"kind":"low_pass","freq_hz":7500,"gain_db":0,"q":0.707}],"denoise":{"mode":"rnnoise","amount":40}}
+}

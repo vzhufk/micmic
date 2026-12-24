@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Noisy room",
+  "description": "Strong low cut and expander, limited boost so room noise is not raised, top end rolled off.",
+  "voice": {"hpf_hz":120,"gate_margin_db":10,"gate_depth_db":20,"expander_ratio":4,"target_db":-20,"max_gain_db":12,"comp_ratio":3,"eq":[{"on":true,"kind":"peak","freq_hz":400,"gain_db":-3,"q":1.5},{"on":true,"kind":"peak","freq_hz":3000,"gain_db":2,"q":1.0},{"on":true,"kind":"low_pass","freq_hz":9000,"gain_db":0,"q":0.707}],"deess":{"on":true,"freq_hz":7000,"thresh_db":-12,"max_db":6},"denoise":{"mode":"rnnoise","amount":85}}
+}

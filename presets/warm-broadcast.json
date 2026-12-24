@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Warm broadcast",
+  "description": "Fuller chest, less box, a little presence and air, firmer compression. Radio-style.",
+  "voice": {"hpf_hz":70,"gate_margin_db":6,"gate_depth_db":12,"expander_ratio":2,"target_db":-18,"comp_ratio":4,"comp_knee_db":6,"comp_attack_ms":10,"comp_release_ms":150,"ceiling_db":-1.5,"eq":[{"on":true,"kind":"peak","freq_hz":150,"gain_db":2.5,"q":0.9},{"on":true,"kind":"peak","freq_hz":400,"gain_db":-2,"q":1.4},{"on":true,"kind":"peak","freq_hz":3000,"gain_db":2,"q":1.0},{"on":true,"kind":"high_shelf","freq_hz":10000,"gain_db":2,"q":0.707}],"deess":{"on":true,"freq_hz":6500,"thresh_db":-12,"max_db":8}}
+}

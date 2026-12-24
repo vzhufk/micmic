@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Headset boom",
+  "description": "For a boom or headset mic close to the mouth: trims proximity boom and breath pops, keeps it crisp.",
+  "voice": {"hpf_hz":110,"gate_margin_db":8,"gate_depth_db":12,"expander_ratio":2,"target_db":-20,"comp_ratio":3,"comp_attack_ms":8,"comp_release_ms":120,"ceiling_db":-1,"eq":[{"on":true,"kind":"peak","freq_hz":160,"gain_db":-3,"q":1.0},{"on":true,"kind":"peak","freq_hz":3000,"gain_db":1.5,"q":1.0}],"deess":{"on":true,"freq_hz":6500,"thresh_db":-14,"max_db":6}}
+}

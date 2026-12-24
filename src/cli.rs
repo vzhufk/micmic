@@ -728,11 +728,11 @@ pub fn ring(cur: Option<usize>, len: usize, step: isize) -> usize {
 /// Outputs the `o` key goes through: "" (the virtual mic) unless another micmic
 /// feeds it (`virtual_mic` false), then every output that is neither a virtual device
 /// nor a speaker (speakers feed back).
-pub fn output_ring(outs: &[String], virtual_mic: bool) -> Vec<String> {
+pub fn output_ring(outs: &[String], worn: &[String], virtual_mic: bool) -> Vec<String> {
     virtual_mic
         .then(String::new)
         .into_iter()
-        .chain(crate::devices::headphones(outs))
+        .chain(crate::devices::headphones(outs, worn))
         .collect()
 }
 
@@ -909,7 +909,7 @@ impl RunKeys {
                     std::process::id(),
                     true,
                 );
-                let ring_ = output_ring(&outs, other.is_none());
+                let ring_ = output_ring(&outs, &crate::devices::worn(&devs), other.is_none());
                 let now = self.live.monitor().unwrap_or_default();
                 let cur = ring_.iter().position(|n| *n == now);
                 let Some(next) = ring_.get(ring(cur, ring_.len(), 1)).cloned() else {
@@ -1201,9 +1201,9 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        assert_eq!(output_ring(&outs, true), ["", "Monitor", "Headset"]);
+        assert_eq!(output_ring(&outs, &[], true), ["", "Monitor", "Headset"]);
         assert_eq!(
-            output_ring(&outs, false),
+            output_ring(&outs, &[], false),
             ["Monitor", "Headset"],
             "another micmic feeds the virtual mic"
         );

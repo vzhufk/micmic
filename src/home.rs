@@ -650,6 +650,8 @@ struct Home<'a> {
     picks: Vec<Pick>,
     inputs: Vec<String>,
     outs: Vec<String>,
+    /// Outputs that may be worn, whatever their name (`devices::worn`).
+    worn: Vec<String>,
     devices_at: Instant,
     /// Headphones last listened on.
     phones: Option<String>,
@@ -670,6 +672,7 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         picks: Vec::new(),
         inputs: Vec::new(),
         outs: Vec::new(),
+        worn: Vec::new(),
         devices_at: Instant::now(),
         phones: None,
     };
@@ -701,7 +704,9 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
 impl Home<'_> {
     fn refresh_devices(&mut self) {
         self.inputs = crate::real_inputs(self.host);
-        self.outs = outputs(self.host).into_iter().map(|(n, _)| n).collect();
+        let outs = outputs(self.host);
+        self.worn = devices::worn(&outs);
+        self.outs = outs.into_iter().map(|(n, _)| n).collect();
         self.devices_at = Instant::now();
     }
 
@@ -1186,7 +1191,7 @@ impl Home<'_> {
     /// Pick headphones, then hear the draft on them.
     fn hear(&mut self) -> Res<()> {
         self.refresh_devices();
-        let phones = devices::headphones(&self.outs);
+        let phones = devices::headphones(&self.outs, &self.worn);
         if phones.is_empty() {
             self.msg = "No headphones found. Plug some in, then press h. (Not speakers: they feed back into the mic.)".into();
             return Ok(());

@@ -1,7 +1,7 @@
 //! Device names, lookup and listing.
 
 use cpal::traits::{DeviceTrait, HostTrait};
-use cpal::{Device, Host};
+use cpal::{Device, DeviceType, Host, InterfaceType};
 
 /// The virtual mic micmic is meant to feed (see `scripts/` and `linux_mic.rs`).
 pub const MICMIC: &str = "MicMic";
@@ -76,15 +76,39 @@ const GENERIC: [&str; 4] = ["default", "sysdefault", "pulse", "pipewire"];
 
 /// Outputs to listen on yourself: not virtual, not a speaker or screen (they feed
 /// back into the live mics), not a generic system output that may be speakers.
-pub fn headphones(outs: &[String]) -> Vec<String> {
+/// `worn` names (see `worn`) are listed whatever they are called, after the others.
+pub fn headphones(outs: &[String], worn: &[String]) -> Vec<String> {
+    let named = |n: &String| {
+        let l = n.to_lowercase();
+        let head = l.split(':').next().unwrap_or_default().trim();
+        !LOUD.iter().any(|x| l.contains(x)) && !GENERIC.contains(&head)
+    };
+    let real = outs.iter().filter(|n| !is_virtual(n));
+    let sure = real.clone().filter(|n| named(n));
+    let other = real.filter(|n| !named(n) && worn.contains(n));
+    sure.chain(other).cloned().collect()
+}
+
+/// Windows calls most USB and Bluetooth headsets "Speakers (...)", so there the
+/// device's kind and connection count too, not only its name.
+pub fn worn(outs: &[(String, Device)]) -> Vec<String> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
     outs.iter()
-        .filter(|n| {
-            let l = n.to_lowercase();
-            let head = l.split(':').next().unwrap_or_default().trim();
-            !is_virtual(n) && !LOUD.iter().any(|x| l.contains(x)) && !GENERIC.contains(&head)
+        .filter(|(_, d)| {
+            d.description()
+                .is_ok_and(|x| may_be_worn(x.device_type(), x.interface_type()))
         })
-        .cloned()
+        .map(|(n, _)| n.clone())
         .collect()
+}
+
+fn may_be_worn(kind: DeviceType, link: InterfaceType) -> bool {
+    matches!(
+        kind,
+        DeviceType::Headphones | DeviceType::Headset | DeviceType::Handset
+    ) || matches!(link, InterfaceType::Usb | InterfaceType::Bluetooth)
 }
 
 pub fn inputs(host: &Host) -> Vec<(String, Device)> {
@@ -140,6 +164,24 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_usb_headset_named_speakers_is_listed_last() {
+        let outs = [
+            "Speakers (USB Audio Device)",
+            "Speakers (Realtek Audio)",
+            "Headphones (Realtek Audio)",
+            "CABLE Input (VB-Audio Virtual Cable)",
+        ]
+        .map(String::from);
+        let worn = [outs[0].clone(), outs[3].clone()];
+        assert_eq!(
+            headphones(&outs, &worn),
+            ["Headphones (Realtek Audio)", "Speakers (USB Audio Device)"]
+        );
+        assert!(may_be_worn(DeviceType::Speaker, InterfaceType::Usb));
+        assert!(!may_be_worn(DeviceType::Speaker, InterfaceType::BuiltIn));
+    }
+
+    #[test]
     fn cables_for_callers_and_headphones_for_you() {
         assert!(is_cable("BlackHole 2ch") && is_cable("CABLE Input (VB-Audio Virtual Cable)"));
         assert!(!is_cable("Microsoft Teams Audio") && !is_cable("Aggregate Device"));
@@ -152,7 +194,7 @@ mod tests {
         ]
         .map(String::from)
         .to_vec();
-        assert_eq!(headphones(&outs), ["External Headphones", "USB Headset"]);
+        assert_eq!(headphones(&outs, &[]), ["External Headphones", "USB Headset"]);
         let loud: Vec<String> = [
             "Built-in Output",
             "LG UltraFine (HDMI)",
@@ -168,7 +210,7 @@ mod tests {
         .map(String::from)
         .to_vec();
         assert_eq!(
-            headphones(&loud),
+            headphones(&loud, &[]),
             ["Headphones (Realtek Audio)", "Default Headset"],
             "only a whole generic name is left out"
         );

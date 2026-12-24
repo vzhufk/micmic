@@ -1,0 +1,26 @@
+<!-- Windows installer (WiX 5): micmic.exe for the current user, on PATH, no admin rights.
+     Built by scripts/package.sh. UpgradeCode must never change. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="micmic" Manufacturer="micmic contributors" Version="$(Version)"
+           UpgradeCode="7B0C2E54-9D1A-4F6B-8C3E-2A5F1D9B6E47" Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="A newer micmic is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="micmic" />
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main">
+      <Component Directory="INSTALLFOLDER" Guid="3E8A41D7-5C92-4B0F-A6D4-91F27C3B85EA">
+        <File Source="$(Source)\micmic.exe" KeyPath="yes" />
+        <File Source="$(Source)\README.md" />
+        <File Source="$(Source)\LICENSE-MIT" />
+        <File Source="$(Source)\LICENSE-APACHE" />
+        <File Source="$(Source)\THIRD-PARTY-NOTICES" />
+        <Environment Id="PATH" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no" />
+        <RemoveFolder Id="RemoveInstall" On="uninstall" />
+        <RemoveFolder Id="RemovePrograms" Directory="Programs" On="uninstall" />
+      </Component>
+    </Feature>
+  </Package>
+</Wix>

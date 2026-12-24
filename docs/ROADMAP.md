@@ -29,7 +29,7 @@ Status: runs on macOS with real mics. Windows and Linux are untested. The web pa
 - MicMic virtual mic: Linux via pactl (untested), macOS script that builds BlackHole renamed (untested without Xcode).
 
 ## Install
-- [ ] Publish the first release (tag `v1.0.0`, check the draft).
+- [x] Publish the first release (`v1.0.0`) with `.msi`, `.dmg`, `.deb` and archives.
 - [x] Linux: create the MicMic virtual mic with pactl at start (not yet tried on Linux).
 - [x] macOS: script that builds BlackHole renamed MicMic (`scripts/macos-virtual-mic.sh`).
 - [ ] A signed MicMic driver for macOS and Windows that others can install.

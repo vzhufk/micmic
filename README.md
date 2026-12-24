@@ -31,7 +31,7 @@ Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)):
 - [ ] Homebrew, winget and Scoop packages
 
 ## Install
-**Download:** once a release is published, it has a ready binary for macOS (Apple silicon and Intel), Windows and Linux. Unpack it and put `micmic` (or `micmic.exe`) somewhere on your PATH. macOS marks downloads from the web: if it refuses to start, run `xattr -d com.apple.quarantine micmic` once (the binary is not signed).
+**Download** from [Releases](https://github.com/vzhufk/micmic/releases/latest): `.msi` (Windows, no admin rights, adds `micmic` to PATH), `.dmg` (macOS, Apple silicon and Intel: open `micmic.pkg` inside), `.deb` (Debian, Ubuntu), or a `.zip` / `.tar.gz` to unpack anywhere on your PATH. Then open a new terminal and type `micmic`. Nothing is signed: on Windows choose **More info > Run anyway**, on macOS allow it in **System Settings > Privacy & Security**.
 
 **From source** (Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers):
 ```

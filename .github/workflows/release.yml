@@ -1,10 +1,12 @@
 name: Release
 
-# Push a tag like v1.0.0 to build binaries for every platform and open a DRAFT
+# Push a tag like v1.0.0 to build installers for every platform and open a DRAFT
 # GitHub release with them. Nothing is public until the draft is published by hand.
+# Run by hand (workflow_dispatch) to build the installers without a release.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -14,55 +16,48 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { platform: macos, os: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin" }
+          - { platform: linux, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
+          - { platform: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
       - name: Linux audio headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - name: WiX
+        if: runner.os == 'Windows'
+        run: dotnet tool install --global wix --version 5.0.2
       - name: Version matches the tag
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: |
           v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
           test "v$v" = "$GITHUB_REF_NAME" || { echo "Cargo.toml is $v, tag is $GITHUB_REF_NAME"; exit 1; }
-      - name: Test
-        if: matrix.target != 'x86_64-apple-darwin'
-        run: cargo test --release --target ${{ matrix.target }}
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
-      - name: Package
+      - name: Test and build
         shell: bash
         run: |
-          name="micmic-$GITHUB_REF_NAME-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          cp README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE THIRD-PARTY-NOTICES "dist/$name/"
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            cp "target/${{ matrix.target }}/release/micmic.exe" "dist/$name/"
-            (cd dist && 7z a "$name.zip" "$name" >/dev/null)
-          else
-            cp "target/${{ matrix.target }}/release/micmic" "dist/$name/"
-            (cd dist && tar czf "$name.tar.gz" "$name")
-          fi
-          rm -rf "dist/$name"
+          rustup target add ${{ matrix.targets }}
+          set -- ${{ matrix.targets }}
+          cargo test --release --target "$1"
+          for t in "$@"; do cargo build --release --locked --target "$t"; done
+      - name: Package
+        shell: bash
+        run: scripts/package.sh ${{ matrix.platform }}
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.target }}
+          name: ${{ matrix.platform }}
           path: dist/*
 
   release:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -76,11 +71,19 @@ jobs:
           merge-multiple: true
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS
-      - name: Notes from CHANGELOG.md
+      - name: Notes
         run: |
-          v="${GITHUB_REF_NAME#v}"
-          awk -v h="## [$v]" 'index($0, h) == 1 {on = 1; next} /^## \[/ {on = 0} on' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "no CHANGELOG.md section for $v"; exit 1; }
+          cat > notes.md <<EOF
+          | System | Download |
+          |---|---|
+          | Windows | \`.msi\` (no admin rights; adds \`micmic\` to PATH) |
+          | macOS, Apple silicon and Intel | \`.dmg\`, then open \`micmic.pkg\` |
+          | Debian, Ubuntu | \`.deb\` |
+          | Portable | \`.zip\`, \`.tar.gz\` |
+
+          Installers are not signed: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
+          Open a new terminal and type \`micmic\`. Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
+          EOF
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -4,21 +4,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
-### Added
-- macOS: micmic creates a virtual mic named "MicMic Virtual Device" over BlackHole when it starts, and offers to install BlackHole with Homebrew if it is missing.
-
-### Changed
-- Mics at a different sample rate than the output are resampled with an anti-alias filter (windowed sinc) instead of linear interpolation.
-- `micmic show` is shorter: settings are grouped in voice-chain order, several `key=value` per line, each ready for `micmic set`. Emphasis centres left at their default are listed only with `--all`.
-
-### Fixed
-- Overlay mode: a mic whose own chain runs noise suppression no longer lags behind the others.
-
 ## [1.0.0]
 
 First stable release. micmic is now a terminal-only tool.
 
 ### Added
+- Installers: Windows `.msi`, macOS `.dmg` (Apple silicon and Intel), Debian/Ubuntu `.deb`, plus `.zip` and `.tar.gz`.
+- macOS: micmic creates a virtual mic named "MicMic Virtual Device" over BlackHole when it starts, and offers to install BlackHole with Homebrew if it is missing.
 - Release archives include `THIRD-PARTY-NOTICES`, the licence texts of the crates built into micmic.
 - Automatic input volume: the auto-level now turns a loud voice down as well as lifting a quiet one. It tracks the active speech level (power mean over speech only, ITU-T P.56 style), aims at `target_db` (-20 dBFS) within `max_cut_db` (new, 12 dB) and `max_gain_db` (24 dB), moves at most 6 dB/s up and 15 dB/s down (as WebRTC's AGC2), and holds still in pauses so room noise is never chased up.
 - `micmic` in a terminal opens a home screen: what callers hear right now (mic in use, level, profile, output, the microphone to pick in call apps), then profile, mic, output and start at login to change with arrows and Enter. `t` tunes your voice (the doctor), `h` hears your picks on headphones before saving (raw mic or profile, next profile, next mic), `s` saves and runs micmic in the background, `x` stops it. Choosing a profile there turns off per-mic profiles so only one runs. Without a terminal `micmic` prints the help.
@@ -49,11 +41,17 @@ First stable release. micmic is now a terminal-only tool.
 - `show --mic` no longer writes config.json.
 
 ### Changed
+- Mics at a different sample rate than the output are resampled with an anti-alias filter (windowed sinc) instead of linear interpolation.
+- `micmic show` is shorter: settings are grouped in voice-chain order, several `key=value` per line, each ready for `micmic set`. Emphasis centres left at their default are listed only with `--all`.
 - `micmic run --out` saves only a virtual cable that call apps can pick as a mic; headphones, speakers or an aggregate device apply to that run only, so a plain `micmic run` goes back to the virtual mic. A saved output that is not a virtual mic gets a warning.
 - `micmic run` keeps what `micmic mute` saved; only `--muted` changes it.
 - A `config.json` that cannot be read is reported and never saved over; a running micmic keeps its settings until the file is fixed.
 - The automatic output only uses cables that work as a mic (MicMic, BlackHole, VB-Cable and the like), never a call app's own device.
 - The analyzer finds speech and room tone once on the raw take and reuses them for every comparison. Bands below your pitch are ignored. Hum, pops and "s" sounds are measured more carefully.
+
+### Fixed
+- Overlay mode: a mic whose own chain runs noise suppression no longer lags behind the others.
+- Windows: USB and Bluetooth headsets that Windows names "Speakers (...)" can be picked to listen on.
 
 ### Removed
 - The web page.

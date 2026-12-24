@@ -11,6 +11,7 @@ use crate::engine::Res;
 use crate::service;
 use crate::store::Store;
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", windows))]
 use std::process::Command;
 
 /// Name of the login item on every system.

@@ -21,7 +21,7 @@ mkdir "$work/texts"
 
 cargo fetch --locked --quiet
 for t in $TARGETS; do
-  cargo tree --locked --target "$t" -e normal,no-proc-macro --prefix none \
+  cargo tree --locked --color never --target "$t" -e normal,no-proc-macro --prefix none \
     -f '{p}|{l}|{r}' >>"$work/tree"
 done
 # name|version|licence|repository

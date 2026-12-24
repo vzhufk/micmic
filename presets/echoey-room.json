@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Echoey room",
+  "description": "For bare rooms with echo: cleaner pauses so word tails are cut short, less boom and box, a little clarity.",
+  "voice": {"hpf_hz":110,"gate_margin_db":8,"gate_depth_db":18,"expander_ratio":3,"target_db":-20,"comp_ratio":2.5,"eq":[{"on":true,"kind":"peak","freq_hz":250,"gain_db":-2.5,"q":1.0},{"on":true,"kind":"peak","freq_hz":500,"gain_db":-2,"q":1.5},{"on":true,"kind":"peak","freq_hz":3000,"gain_db":1.5,"q":1.0}],"denoise":{"mode":"rnnoise","amount":50}}
+}

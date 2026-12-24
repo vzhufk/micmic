@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 200" width="560" height="200" role="img" aria-label="micmic">
+  <rect width="560" height="200" rx="28" fill="#14171f"/>
+  <!-- the big mic -->
+  <g fill="none" stroke="#f4f1ea" stroke-width="8" stroke-linecap="round">
+    <rect x="66" y="34" width="52" height="88" rx="26" fill="#f4f1ea" stroke="none"/>
+    <path d="M50 94a42 42 0 0 0 84 0"/>
+    <path d="M92 136v28M70 166h44"/>
+  </g>
+  <!-- the little one: "mic" is small in Romanian -->
+  <g fill="none" stroke="#ff7a59" stroke-width="6" stroke-linecap="round">
+    <rect x="148" y="102" width="26" height="40" rx="13" fill="#ff7a59" stroke="none"/>
+    <path d="M140 130a21 21 0 0 0 42 0"/>
+    <path d="M161 151v13M150 166h22"/>
+  </g>
+  <text x="216" y="118" font-family="ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif" font-size="92" font-weight="800" letter-spacing="-3" fill="#f4f1ea">mic<tspan fill="#ff7a59">mic</tspan></text>
+  <text x="220" y="156" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="19" fill="#9aa3b5">small mic. clear voice.</text>
+</svg>

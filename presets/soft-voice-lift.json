@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Soft-voice lift",
+  "description": "For quiet or soft speakers: more levelling and firmer compression so every word arrives, with light noise suppression so the room is not lifted too.",
+  "voice": {"hpf_hz":90,"gate_margin_db":6,"gate_depth_db":10,"expander_ratio":2,"target_db":-19,"max_gain_db":24,"comp_thresh_db":-22,"comp_ratio":4,"comp_attack_ms":8,"comp_release_ms":150,"ceiling_db":-1,"eq":[{"on":true,"kind":"peak","freq_hz":3000,"gain_db":2,"q":1.0}],"denoise":{"mode":"rnnoise","amount":40}}
+}

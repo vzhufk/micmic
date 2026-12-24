@@ -1,0 +1,7 @@
+{
+  "format": "micmic-profile",
+  "version": 1,
+  "name": "Clear for calls",
+  "description": "Trims low-mid thickness and lifts consonants so speech cuts through a call codec. Tames harsh s sounds.",
+  "voice": {"hpf_hz":100,"gate_margin_db":8,"gate_depth_db":15,"expander_ratio":3,"target_db":-20,"comp_ratio":3,"comp_attack_ms":8,"comp_release_ms":120,"ceiling_db":-1,"eq":[{"on":true,"kind":"peak","freq_hz":300,"gain_db":-2,"q":1.2},{"on":true,"kind":"peak","freq_hz":3500,"gain_db":3,"q":1.0}],"deess":{"on":true,"freq_hz":6500,"thresh_db":-12,"max_db":6}}
+}

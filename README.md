@@ -54,10 +54,10 @@ Call apps see micmic through a **virtual mic named MicMic**. The operating syste
 | OS | MicMic |
 |---|---|
 | macOS | micmic creates **MicMic Virtual Device** over [BlackHole](https://github.com/ExistentialAudio/BlackHole) (GPL-3.0, a separate program) when you start it. If BlackHole is missing, it offers `brew install --cask blackhole-2ch` (asks for your password). BlackHole stays listed too; remove the MicMic device in Audio MIDI Setup. |
-| Windows | [VB-Cable](https://vb-audio.com/Cable/) (its name is fixed: CABLE Output) |
+| Windows | [VB-Cable](https://vb-audio.com/Cable/); then `micmic virtual-mic` names its mic **MicMic** and disables its unused 16-channel device (`--undo` puts both back) |
 | Linux | micmic creates MicMic itself with `pactl` (PipeWire or PulseAudio) when the output is automatic |
 
-In your call app, choose **MicMic Virtual Device** (macOS), **MicMic** (Linux) or CABLE Output (Windows) as the microphone.
+In your call app, choose **MicMic Virtual Device** (macOS), **MicMic** (Linux, and Windows after `micmic virtual-mic`; CABLE Output before) as the microphone.
 
 ## Use
 Type `micmic` in a terminal. The home screen is the main way to use it:

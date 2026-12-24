@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+- Windows: `micmic virtual-mic` names VB-Cable's mic "MicMic" and disables its unused 16-channel playback device; `--undo` puts both back.
+
 ## [1.0.0]
 
 First stable release. micmic is now a terminal-only tool.

@@ -17,6 +17,8 @@ mod profile;
 mod service;
 mod store;
 mod take;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod win_mic;
 
 /// Test-only allocator that counts allocations per thread, so tests can prove
 /// the audio path does not allocate.
@@ -161,6 +163,16 @@ enum Cmd {
         #[arg(value_parser = ["on", "off"])]
         state: Option<String>,
     },
+    /// Windows: name VB-Cable's mic "MicMic" and disable its unused 16-channel
+    /// device. Windows asks for administrator rights.
+    VirtualMic {
+        /// Give the devices their own names back and enable them.
+        #[arg(long)]
+        undo: bool,
+        /// Set when micmic has already asked for administrator rights.
+        #[arg(long, hide = true)]
+        elevated: bool,
+    },
     /// Profiles: named voice settings you can switch between and share.
     Profile {
         #[command(subcommand)]
@@ -260,6 +272,7 @@ fn real_main() -> Res<()> {
             Ok(())
         }
         Cmd::Autostart { state } => autostart::autostart(&store, state.map(|s| s == "on")),
+        Cmd::VirtualMic { undo, elevated } => win_mic::run(undo, elevated),
         Cmd::Profile { cmd } => {
             if let cli::ProfileCmd::Use { mic, .. } | cli::ProfileCmd::Save { mic, .. } = &cmd {
                 known_mic(&host, &store, mic.as_deref())?;

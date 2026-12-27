@@ -50,7 +50,7 @@ No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or Puls
 The [script](scripts/install.sh) checks the SHA-256, then installs the `.deb` where there is `apt-get` (with `pactl`, so one command is enough), else the binary to `~/.local/bin`. By hand: `sudo apt install ./micmic-v*-linux-x64.deb` with the `.deb` from [Releases](https://github.com/vzhufk/micmic/releases/latest).
 
 ### First run
-Open a new terminal and type `micmic`: `t` tunes your voice, `s` saves and runs, **At login** keeps it running every day. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
+Open a new terminal and type `micmic`. The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
 
 ### From source
 Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers.
@@ -84,17 +84,22 @@ Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor
 Type `micmic` in a terminal. The home screen is the main way to use it:
 
 ```
-micmic                         ● Running in the background (2 h 5 min)
+┌ micmic ──────────────────────────────────────────────────────────────────────┐
+│ ● Live in the background (2 h 5 min) · starts at login                       │
+│ Callers hear  USB Mic  ▮▮▮▮▮▮▯▯▯▯  -23 dBFS                                  │
+│               ->  Clear for calls  ->  BlackHole 2ch                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+┌ Settings ────────────────────────────────────────────────────────────────────┐
+│ > Profile   Clear for calls (built-in) *                                     │
+│   Mic       Automatic (the clearest of your mics)                            │
+│   Output    Automatic: BlackHole 2ch (virtual mic)                           │
+│   At login  On                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+  What callers hear. * fits your voice (t tunes and finds out).
 
-Callers hear  USB Mic  ▮▮▮▮▮▮▯▯▯▯  -23 dBFS  ->  Clear for calls  ->  BlackHole 2ch
-              In Teams, Zoom or Discord pick the microphone "BlackHole 2ch".
-
-> Profile    Clear for calls (built-in) *
-  Mic        Automatic (the clearest of your mics)
-  Output     Automatic: BlackHole 2ch (virtual mic)
-  At login   On
+↑/↓ move  Enter change  s save & run  t tune  h hear  ? help  q quit
 ```
-The top always says what callers get right now: the mic in use and its level, the profile, the output, and the microphone to pick in your call app. Below it is what you are setting up:
+The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. `?` lists every key; `c` runs the same check as `micmic check`; `w` runs the first-time setup again.
 
 1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
 2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).
@@ -107,6 +112,7 @@ The same, one command at a time:
 micmic doctor                 # guided: record once, hear the fix, apply it
 micmic start                  # run in the background with the saved setup
 micmic run                    # the same in this window, with live keys. q stops
+micmic check                  # is everything in place? one line each, with the fix
 ```
 `doctor` takes a few minutes, step by step. Space records, one letter chooses, Esc quits:
 1. **Level check.** A live meter while you talk. Fix the level at the mic or in your system sound settings until it says "good", then press Space.
@@ -131,6 +137,7 @@ micmic start                  # run in the background with the saved setup
 micmic status                 # running? output, mic in use, profile, levels
 micmic stop                   # stop it
 micmic autostart on           # start it at every login too (and now); `off` undoes
+micmic check                  # virtual mic, mic, login item, running, gaps; exit 1 if broken
 ```
 In Teams, Zoom, Discord or any other app, pick the virtual mic as the microphone: **MicMic**, **BlackHole 2ch**, or **CABLE Output** (VB-Cable). `micmic start` and `micmic status` name the one to pick.
 

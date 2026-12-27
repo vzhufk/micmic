@@ -5,6 +5,9 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 ## [Unreleased]
 
 ### Added
+- First-run setup when there is no config yet (`w` on the home screen runs it again): virtual mic, mic with live levels, optional voice tune, start at login; it says "Done" only after micmic verifiably runs.
+- `micmic check`: read-only diagnostics, one line each with a fix; exit code 1 on failure. `c` on the home screen shows the same.
+- The home screen is redrawn with ratatui: a health line, the signal path, the settings and `?` help.
 - One-command install scripts: `scripts/install.sh` (macOS, Linux) and `scripts/install.ps1` (Windows, with VB-CABLE). They check SHA-256 sums.
 - `micmic status` counts gaps and skips in the mics' sound.
 

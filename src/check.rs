@@ -215,7 +215,7 @@ pub fn report(f: &Facts) -> Vec<Item> {
         item(
             Note,
             "Sound gaps",
-            format!("{} gaps, {} skips since start", s.underruns, s.skips),
+            format!("gaps: {}, skips: {} since start", s.underruns, s.skips),
             "if you hear them, close heavy apps, then `micmic stop` and `micmic start`",
         )
     });

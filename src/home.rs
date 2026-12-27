@@ -788,7 +788,14 @@ impl Home<'_> {
                     } else {
                         Style::Plain
                     };
-                    wrap(&i.line(), w, 4).into_iter().map(move |t| line(style, t))
+                    // Wrap only what does not fit: wrapping collapses the column spacing.
+                    let text = i.line();
+                    let rows = if text.chars().count() <= w {
+                        vec![text]
+                    } else {
+                        wrap(&text, w, 4)
+                    };
+                    rows.into_iter().map(move |t| line(style, t))
                 })
                 .collect();
             let p = ui::Panel {

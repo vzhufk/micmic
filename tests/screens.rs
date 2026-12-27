@@ -99,7 +99,7 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     t.send("x");
     t.send("c");
     t.expect("micmic check");
-    t.expect("FAIL Running");
+    t.expect("FAIL  Running");
     t.send("x");
 
     // Profile, mic, output.

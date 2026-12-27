@@ -584,10 +584,9 @@ pub fn stop_cmd(store: &Store) -> Res<()> {
 /// Print the status; true when micmic runs.
 pub fn status_cmd(store: &Store) -> bool {
     crate::autostart::refresh_say(store);
-    let login = match crate::autostart::is_on() {
-        Ok(true) => "on",
-        Ok(false) => "off (`micmic autostart on`)",
-        Err(_) => "unknown",
+    let login = match crate::autostart::state() {
+        Ok(s) => crate::autostart::report(&s, None),
+        Err(e) => format!("unknown ({e})"),
     };
     let Some(s) = status(store) else {
         println!("micmic is not running.");

@@ -1763,31 +1763,16 @@ impl Home<'_> {
 
     fn start_hearing(&mut self, phones: &str, bypass: bool) {
         let control = preview_control(&self.draft, phones, bypass);
-        let (chosen, missing) = crate::mic_devs(self.host, &control);
-        if chosen.is_empty() {
-            self.msg = "None of the chosen mics is connected.".into();
-            return;
-        }
-        let outs = outputs(self.host);
-        let Some((_, dev)) = outs.iter().find(|(n, _)| n == phones) else {
-            self.msg = format!("{phones} is not connected.");
-            return;
-        };
-        let shared = Shared::new(control.clone(), true);
-        match engine::start(&shared, chosen, dev.clone()) {
-            Ok(run) => {
+        match Hearing::open(self.host, control) {
+            Ok((h, missing)) => {
                 self.msg = if missing.is_empty() {
                     format!("You hear yourself on {phones}. Callers are not affected.")
                 } else {
                     format!("Not connected: {}.", missing.join(", "))
                 };
-                self.hearing = Some(Hearing {
-                    _run: run,
-                    shared,
-                    control,
-                });
+                self.hearing = Some(h);
             }
-            Err(e) => self.msg = format!("Could not play to {phones}: {e}"),
+            Err(e) => self.msg = e,
         }
     }
 
@@ -1818,6 +1803,44 @@ struct Hearing {
     control: Control,
 }
 
+impl Hearing {
+    /// Play `control` to its output, which must be headphones; also the chosen mics
+    /// that are not connected.
+    fn open(host: &cpal::Host, control: Control) -> Result<(Hearing, Vec<String>), String> {
+        let phones = control.out.clone();
+        let (chosen, missing) = crate::mic_devs(host, &control);
+        if chosen.is_empty() {
+            return Err("None of the chosen mics is connected.".into());
+        }
+        let outs = outputs(host);
+        let Some((_, dev)) = outs.iter().find(|(n, _)| *n == phones) else {
+            return Err(format!("{phones} is not connected."));
+        };
+        let shared = Shared::new(control.clone(), true);
+        let run = engine::start(&shared, chosen, dev.clone())
+            .map_err(|e| format!("Could not play to {phones}: {e}"))?;
+        let h = Hearing {
+            _run: run,
+            shared,
+            control,
+        };
+        Ok((h, missing))
+    }
+}
+
+/// The run panel's "Hear myself": on the first headphones found, next to what
+/// callers get. It asks nothing: the panel has no picker.
+fn hear_run(host: &cpal::Host, control: &Control) -> Result<Hearing, String> {
+    let found = outputs(host);
+    let outs: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
+    let phones = devices::headphones(&outs, &devices::worn(&found));
+    let Some(phones) = phones.first() else {
+        return Err("No headphones found (speakers would feed back).".into());
+    };
+    let control = preview_control(control, phones, control.bypass);
+    Ok(Hearing::open(host, control)?.0)
+}
+
 /// The mic in use, its level and distance above its noise, and the output level.
 fn meter(shared: &Shared) -> Option<(String, f32, f32, f32)> {
     let s = shared.snapshot.read().ok()?;
@@ -1835,10 +1858,11 @@ fn meter(shared: &Shared) -> Option<(String, f32, f32, f32)> {
 const RUN_KEYS: &str = "←/→ button  Enter press  ↑/↓ profile  1-9 pick  0 as at start  q quit";
 
 /// The buttons of the run panel; Enter on one is its key.
-const RUN_ACTIONS: [(&str, char); 7] = [
+const RUN_ACTIONS: [(&str, char); 8] = [
     ("Prev", 'p'),
     ("Next", 'n'),
     ("Raw mic", 'b'),
+    ("Hear myself", 'h'),
     ("Next mic", 'i'),
     ("Output", 'o'),
     ("List", 'l'),
@@ -1863,12 +1887,31 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
     }
     let mut list = false;
     let mut at = RUN_FIRST;
+    let host = devices::host();
+    let mut hearing: Option<Hearing> = None;
     loop {
-        show_page(&run_page(
-            &run_now(&k, &live, &shared, list, &notice),
-            at,
-            ui::inner(term_size().0),
-        ));
+        // What you hear follows what runs: the profile, raw mic, the mics.
+        if let Some(h) = &mut hearing {
+            let next = preview_control(&shared.control(), &h.control.out, shared.control().bypass);
+            if h.shared.stream_failed.load(Ordering::Relaxed) {
+                hearing = None;
+                panel_say("A device stopped, so you no longer hear yourself.");
+            } else if mic_names(&next) != mic_names(&h.control) {
+                hearing = None;
+                match hear_run(&host, &shared.control()) {
+                    Ok(h) => hearing = Some(h),
+                    Err(e) => {
+                        panel_say(&e);
+                    }
+                }
+            } else if !same(&next, &h.control) {
+                h.shared.set_control(next.clone());
+                h.control = next;
+            }
+        }
+        let mut now = run_now(&k, &live, &shared, list, &notice);
+        now.hearing = hearing.as_ref().map(|h| h.control.out.clone());
+        show_page(&run_page(&now, at, ui::inner(term_size().0)));
         let key = match keys::wait_for(TICK) {
             Ok(Some(key)) => key,
             Ok(None) => continue,
@@ -1886,6 +1929,25 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
             Key::Enter => Key::Char(RUN_ACTIONS[at].1),
             key => key,
         };
+        if key == Key::Char('h') {
+            if hearing.take().is_some() {
+                panel_say("You no longer hear yourself.");
+            } else {
+                match hear_run(&host, &shared.control()) {
+                    Ok(h) => {
+                        panel_say(&format!(
+                            "You hear yourself on {}. Raw mic (b) changes callers too.",
+                            h.control.out
+                        ));
+                        hearing = Some(h);
+                    }
+                    Err(e) => {
+                        panel_say(&e);
+                    }
+                }
+            }
+            continue;
+        }
         match k.handle(key) {
             Act::Quit => {
                 service::quit(&store);
@@ -1960,6 +2022,8 @@ pub struct RunNow {
     pub list: Option<(Vec<String>, usize)>,
     pub notice: String,
     pub msg: String,
+    /// The headphones you hear yourself on.
+    pub hearing: Option<String>,
 }
 
 fn run_now(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice: &str) -> RunNow {
@@ -2001,6 +2065,7 @@ fn run_now(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice: &
         }),
         notice: notice.to_string(),
         msg: panel_msg(),
+        hearing: None,
     }
 }
 
@@ -2097,7 +2162,13 @@ pub fn run_page(n: &RunNow, at: usize, w: usize) -> Page {
         title,
         tone: Some(tone),
         body,
-        buttons: RUN_ACTIONS.iter().map(|(l, k)| button(l, Some(*k))).collect(),
+        buttons: RUN_ACTIONS
+            .iter()
+            .map(|(l, k)| match (*k, &n.hearing) {
+                ('h', Some(_)) => button("Stop hearing", Some(*k)),
+                _ => button(l, Some(*k)),
+            })
+            .collect(),
         cur: at,
         msg,
         keys: RUN_KEYS,
@@ -2628,6 +2699,7 @@ mod gallery {
             list: None,
             notice: String::new(),
             msg: "Profile 3/15: Clear for calls".into(),
+            hearing: None,
         };
         print("The run panel", &|f, w| {
             ui::page(f, &run_page(&run, RUN_FIRST, w))

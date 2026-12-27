@@ -271,6 +271,11 @@ fn the_run_panel_keys() {
     assert!(wait("sound", || (!s.played(PHONES).is_empty()).then_some(())).is_some());
     t.send("o");
     t.expect("Callers hear you.");
+    t.send("h");
+    t.expect("You hear yourself on Sim Headphones");
+    assert!(s.status()["output"] == CABLE, "callers keep being fed");
+    t.send("h");
+    t.expect("You no longer hear yourself");
     t.send("q");
     let out = t.ends_restored();
     assert!(out.contains("micmic stopped."));

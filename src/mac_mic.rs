@@ -76,6 +76,25 @@ fn step<S: AsRef<str>>(outs: &[S]) -> Step {
         .map_or(Step::Install, |(_, uid)| Step::Wrap(uid))
 }
 
+/// What `ensure` does about it.
+#[derive(Debug, PartialEq)]
+enum Action {
+    Nothing,
+    Wrap(&'static CStr),
+    Install,
+}
+
+fn action<S: AsRef<str>>(outs: &[S], may_install: bool) -> Action {
+    match step(outs) {
+        Step::Ready => Action::Nothing,
+        Step::Wrap(uid) => Action::Wrap(uid),
+        // Another virtual cable (the script's "MicMic", say) will do as it is.
+        Step::Install if outs.iter().any(|n| crate::devices::is_cable(n.as_ref())) => Action::Nothing,
+        Step::Install if may_install => Action::Install,
+        Step::Install => Action::Nothing,
+    }
+}
+
 fn names() -> Vec<String> {
     outputs(&cpal::default_host())
         .into_iter()
@@ -175,12 +194,10 @@ fn install() -> Result<(), String> {
 
 /// Make sure the device exists. `may_install`: a person is at the terminal.
 pub fn ensure(may_install: bool) -> Result<(), String> {
-    match step(&names()) {
-        Step::Ready => Ok(()),
-        Step::Wrap(cable) => create(cable),
-        // Another virtual cable (the script's "MicMic", say) will do as it is.
-        Step::Install if names().iter().any(|n| crate::devices::is_cable(n)) => Ok(()),
-        Step::Install if may_install => {
+    match action(&names(), may_install) {
+        Action::Nothing => Ok(()),
+        Action::Wrap(cable) => create(cable),
+        Action::Install => {
             install()?;
             for _ in 0..100 {
                 if let Step::Wrap(cable) = step(&names()) {
@@ -190,7 +207,6 @@ pub fn ensure(may_install: bool) -> Result<(), String> {
             }
             Err("BlackHole is installed but not listed yet: restart the Mac, then run micmic again.".into())
         }
-        Step::Install => Ok(()),
     }
 }
 
@@ -206,6 +222,26 @@ mod tests {
             Step::Wrap(c"BlackHole2ch_UID")
         );
         assert_eq!(step(&["BlackHole 2ch", VIRTUAL_DEVICE]), Step::Ready);
+    }
+
+    #[test]
+    fn installs_only_on_a_first_run_with_someone_at_the_terminal() {
+        assert_eq!(action(&["Speakers"], true), Action::Install);
+        assert_eq!(
+            action(&["Speakers"], false),
+            Action::Nothing,
+            "background: never asks"
+        );
+        assert_eq!(
+            action(&["Speakers", "MicMic"], true),
+            Action::Nothing,
+            "another cable"
+        );
+        assert_eq!(action(&[VIRTUAL_DEVICE], true), Action::Nothing);
+        assert_eq!(
+            action(&["BlackHole 16ch"], false),
+            Action::Wrap(c"BlackHole16ch_UID")
+        );
     }
 
     #[test]

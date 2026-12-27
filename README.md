@@ -13,27 +13,47 @@
 
 *Mic* is Romanian for "small". *Mic* is also short for microphone. micmic: a small mic tool.
 
-## Status
-**Early.** Version 1.0.0 in the source; no binary release published yet.
-
-| Platform | State |
-|---|---|
-| macOS | Used by hand with real mics |
-| Windows | Built and unit-tested in CI, not tried by hand |
-| Linux | Built and unit-tested in CI, not tried by hand |
-
-## TODO
-Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)):
-- [ ] Try the doctor on more real voices and mics, and tune its thresholds
-- [ ] Test on real Windows and Linux machines
-- [ ] First published release, with third-party licence notices
-- [ ] A signed MicMic driver for macOS and Windows
-- [ ] Homebrew, winget and Scoop packages
-
 ## Install
-**Download** from [Releases](https://github.com/vzhufk/micmic/releases/latest): `.msi` (Windows, no admin rights, adds `micmic` to PATH), `.dmg` (macOS, Apple silicon and Intel: open `micmic.pkg` inside), `.deb` (Debian, Ubuntu), or a `.zip` / `.tar.gz` to unpack anywhere on your PATH. Then open a new terminal and type `micmic`. Nothing is signed: on Windows choose **More info > Run anyway**, on macOS allow it in **System Settings > Privacy & Security**.
+Two steps: the audio driver, then micmic. Call apps hear micmic through a **virtual mic**, which the operating system needs a driver for.
 
-**From source** (Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers):
+### Windows (x64)
+1. **Driver.** Download [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio, extract the zip, right-click `VBCABLE_Setup_x64.exe` > **Run as administrator**, click **Install Driver**, restart. VB-CABLE is donationware (www.vb-cable.com), all participations are welcome.
+2. **micmic.** In PowerShell:
+   ```
+   irm https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.ps1 | iex
+   ```
+   Then open a new terminal and run `micmic virtual-mic` once: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights; `--undo` puts both back).
+
+The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 1.2.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). The `.msi` is not signed: choose **More info > Run anyway**.
+
+### macOS (Apple silicon and Intel)
+1. **Driver.** [BlackHole](https://github.com/ExistentialAudio/BlackHole) (GPL-3.0, a separate program), then restart the Mac:
+   ```
+   brew install --cask blackhole-2ch
+   ```
+   Without [Homebrew](https://brew.sh), use the installer from [existential.audio](https://existential.audio/blackhole/).
+2. **micmic.**
+   ```
+   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
+   ```
+
+The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). By hand instead: open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (remove the MicMic device in Audio MIDI Setup).
+
+### Linux (x86_64)
+No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or PulseAudio).
+1. **pactl.** Debian, Ubuntu: `sudo apt install pulseaudio-utils`. Fedora: `sudo dnf install pulseaudio-utils`. Arch: `sudo pacman -S libpulse`.
+2. **micmic.**
+   ```
+   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
+   ```
+
+The [script](scripts/install.sh) checks the SHA-256, then installs the `.deb` where there is `apt-get` (with `pactl`, so one command is enough), else the binary to `~/.local/bin`. By hand: `sudo apt install ./micmic-v*-linux-x64.deb` with the `.deb` from [Releases](https://github.com/vzhufk/micmic/releases/latest).
+
+### First run
+Open a new terminal and type `micmic`: `t` tunes your voice, `s` saves and runs, **At login** keeps it running every day. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
+
+### From source
+Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers.
 ```
 git clone https://github.com/vzhufk/micmic
 cd micmic
@@ -49,15 +69,16 @@ This builds micmic and puts it in `~/.cargo/bin`, so `micmic` works in any termi
 
 After `git pull`, run `cargo install --path .` again to update. `cargo uninstall micmic` removes it.
 
-Call apps see micmic through a **virtual mic named MicMic**. The operating system needs a driver for it:
+## Status
+**Early.** 1.1.0 is the latest [release](https://github.com/vzhufk/micmic/releases); this source is 1.2.0.
 
-| OS | MicMic |
+| Platform | State |
 |---|---|
-| macOS | micmic creates **MicMic Virtual Device** over [BlackHole](https://github.com/ExistentialAudio/BlackHole) (GPL-3.0, a separate program) when you start it. If BlackHole is missing, it offers `brew install --cask blackhole-2ch` (asks for your password). BlackHole stays listed too; remove the MicMic device in Audio MIDI Setup. |
-| Windows | [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio (www.vb-cable.com) is donationware, all participations are welcome. The `.msi` carries it and starts its setup if it is missing (click Install Driver, restart). `micmic virtual-mic` names its mic **MicMic** and disables its unused 16-channel device (`--undo` puts both back) |
-| Linux | micmic creates MicMic itself with `pactl` (PipeWire or PulseAudio) when the output is automatic |
+| macOS | Used by hand with real mics |
+| Windows | Built, unit-tested and install-tested in CI; little tried by hand |
+| Linux | Built, unit-tested and install-tested in CI, not tried by hand |
 
-In your call app, choose **MicMic Virtual Device** (macOS), **MicMic** (Linux, and Windows after `micmic virtual-mic`; CABLE Output before) as the microphone.
+Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor on more voices and mics, test on real Windows and Linux machines, a signed MicMic driver, Homebrew and winget packages.
 
 ## Use
 Type `micmic` in a terminal. The home screen is the main way to use it:

@@ -4,6 +4,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+### Added
+- One-command install scripts: `scripts/install.sh` (macOS, Linux) and `scripts/install.ps1` (Windows, with VB-CABLE). They check SHA-256 sums.
+- `micmic status` counts gaps and skips in the mics' sound.
+
 ### Fixed
 - Windows: start at login no longer leaves a console window that ends micmic when closed.
 - Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.

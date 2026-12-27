@@ -1,6 +1,6 @@
 [package]
 name = "micmic"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Cross-platform CLI that picks the clearest mic, levels and cleans your voice, and feeds a virtual microphone. Tuned from the terminal, with a doctor that measures your voice."
@@ -13,9 +13,11 @@ exclude = [".github/", "CLAUDE.md", "target/"]
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
-cpal = "0.18.2"
+# `custom` only adds the type for a user-made host; the debug-only simulated one (src/sim.rs) uses it.
+cpal = { version = "0.18.2", features = ["custom"] }
 crossterm = { version = "0.29.0", default-features = false, features = ["events", "windows"] }
 nnnoiseless = { version = "0.5.2", default-features = false }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 ringbuf = "0.6.0"
 rustfft = "6"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -39,3 +41,7 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
+
+[target.'cfg(unix)'.dev-dependencies]
+# The end-to-end tests drive the screens through a pseudo-terminal (already in the tree).
+libc = "0.2"

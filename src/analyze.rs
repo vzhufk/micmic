@@ -55,9 +55,12 @@ const LTASS_LOW: [(f32, f32); 5] = [
     (56.8, 53.4),
     (58.2, 62.2),
 ];
-/// Median pitch from which the female low bands are used. A rule of thumb between
-/// typical male and female pitch, not from the paper.
+/// Median pitch between typical male and female pitch. A rule of thumb, not from the
+/// paper.
 const FEMALE_PITCH_HZ: f32 = 165.0;
+/// The low bands move from the male to the female curve over this many Hz around
+/// `FEMALE_PITCH_HZ`, so a voice near it is not judged differently from day to day.
+const PITCH_BLEND_HZ: f32 = 40.0;
 /// Lowest band compared against the female curve: at 125 Hz and under it holds
 /// next to no voice, so a voice just above `FEMALE_PITCH_HZ` would read as boomy.
 const FEMALE_LOWEST_HZ: f32 = 140.0;
@@ -67,12 +70,9 @@ const FEMALE_LOWEST_HZ: f32 = 140.0;
 fn reference(pitch: Option<&Pitch>) -> [(f32, f32); 23] {
     let mut r = LTASS;
     if let Some(p) = pitch {
+        let w = ((p.median_hz - FEMALE_PITCH_HZ) / PITCH_BLEND_HZ + 0.5).clamp(0.0, 1.0);
         for (band, (male, female)) in r.iter_mut().zip(LTASS_LOW) {
-            band.1 = if p.median_hz >= FEMALE_PITCH_HZ {
-                female
-            } else {
-                male
-            };
+            band.1 = male + (female - male) * w;
         }
     }
     r
@@ -84,7 +84,7 @@ const REGIONS: [(&str, &str, f32, f32); 6] = [
     ("warmth", "Body (chest)", 120.0, 250.0),
     ("mud", "Low-mid thickness", 250.0, 400.0),
     ("boxy", "Boxiness", 400.0, 800.0),
-    ("nasal", "Nasal honk", 800.0, 1600.0),
+    ("nasal", "Around 1 kHz", 800.0, 1600.0),
     ("presence", "Presence (consonants)", 1600.0, 5000.0),
     ("air", "Air (breath, sparkle)", 8000.0, 13000.0),
 ];
@@ -242,6 +242,8 @@ pub enum Aim {
     Noise,
     Region(&'static str),
     Sibilance,
+    /// Fitted to the voice itself (its pitch or level), not to a reading of the take.
+    Voice,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -667,6 +669,12 @@ fn num(v: f32) -> Value {
     json!((v * 10.0).round() / 10.0)
 }
 
+/// Too little level to tune on: under -45 dBFS, unless the room is so quiet (30 dB
+/// below the voice) that a soft voice down to -50 dBFS still stands clear of it.
+pub fn too_quiet(voice_db: f32, room_db: f32) -> bool {
+    voice_db < -50.0 || (voice_db < -45.0 && voice_db - room_db < 30.0)
+}
+
 /// What is wrong with the take itself, worst first. Problems with `redo` make the
 /// take unfit for tuning: they are fixed at the mic or in the room, then recorded
 /// again.
@@ -699,7 +707,7 @@ pub fn check(raw: &Measures, seg: &Segments) -> Vec<Problem> {
             ),
         );
     }
-    if raw.speech_seconds >= 1.0 && raw.speech_db < -45.0 {
+    if raw.speech_seconds >= 1.0 && too_quiet(raw.speech_db, raw.noise_floor_db) {
         say(
             true,
             format!(
@@ -783,11 +791,11 @@ pub fn findings(raw: &Measures, now: &Measures) -> Vec<Finding> {
         );
     }
     let words = |key: &str| match key {
-        "warmth" => ("boomy", "thin"),
-        "mud" => ("muddy", "hollow"),
-        "boxy" => ("boxy", "scooped"),
-        "nasal" => ("nasal", "lacking body"),
-        "presence" => ("harsh", "muffled"),
+        "warmth" => ("full in the lows", "light in the lows"),
+        "mud" => ("thick in the low mids", "light in the low mids"),
+        "boxy" => ("strong in the mids", "light in the mids"),
+        "nasal" => ("strong around 1 kHz", "light around 1 kHz"),
+        "presence" => ("strong in the consonants", "muffled"),
         _ => ("hissy", "dull"),
     };
     let mut off: Vec<&Region> = now
@@ -1021,7 +1029,7 @@ pub fn helped(aim: Aim, before: &Measures, after: &Measures) -> bool {
         Aim::Noise => after.snr_db >= before.snr_db + 3.0,
         Aim::Sibilance => after.sibilance_db <= before.sibilance_db - 1.0,
         Aim::Pops => after.plosives_per_min <= before.plosives_per_min,
-        Aim::Hum => true,
+        Aim::Hum | Aim::Voice => true,
     }
 }
 
@@ -1174,15 +1182,15 @@ pub fn measures_json(x: &Measures) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::f32::consts::TAU;
 
-    const SR: f32 = 48000.0;
+    pub(crate) const SR: f32 = 48000.0;
 
     /// A buzzy "voice": harmonics of `f0` with a speech-like 6 dB/octave roll-off,
     /// talking in 1.5 s phrases with 0.5 s pauses, over faint noise.
-    fn voice(f0: f32, secs: f32, hum: Option<f32>) -> Vec<f32> {
+    pub(crate) fn voice(f0: f32, secs: f32, hum: Option<f32>) -> Vec<f32> {
         let mut seed = 3u32;
         let mut phase = 0.0f64;
         (0..(SR * secs) as usize)
@@ -1212,7 +1220,7 @@ mod tests {
     }
 
     /// `x` after 3 s of the same faint noise (and hum), as the doctor records it.
-    fn after_quiet(x: Vec<f32>) -> Vec<f32> {
+    pub(crate) fn after_quiet(x: Vec<f32>) -> Vec<f32> {
         after_quiet_with(x, None)
     }
 
@@ -1322,6 +1330,37 @@ mod tests {
         assert!(diff(&female, 125.0).is_none() && diff(&female, 160.0).is_some());
         // No pitch: the combined curve.
         assert_eq!(reference(None), LTASS);
+    }
+
+    #[test]
+    fn the_reference_has_no_step_in_pitch() {
+        let at = |median_hz| {
+            reference(Some(&Pitch {
+                median_hz,
+                ..Default::default()
+            }))[4]
+                .1
+        };
+        // Unchanged outside 145-185 Hz, half way in the middle, no jumps.
+        assert_eq!((at(120.0), at(145.0)), (LTASS_LOW[4].0, LTASS_LOW[4].0));
+        assert_eq!((at(185.0), at(230.0)), (LTASS_LOW[4].1, LTASS_LOW[4].1));
+        assert!((at(165.0) - (LTASS_LOW[4].0 + LTASS_LOW[4].1) / 2.0).abs() < 0.01);
+        assert!((at(165.0) - at(164.0)).abs() < 0.2);
+    }
+
+    #[test]
+    fn findings_describe_the_sound_not_the_person() {
+        let (_, mut m) = measured(&after_quiet(voice(150.0, 12.0, None)), 3.0);
+        for key in ["warmth", "nasal", "presence"] {
+            m.regions
+                .iter_mut()
+                .for_each(|r| r.diff_db = if r.key == key { 8.0 } else { 0.0 });
+            let text: String = findings(&m, &m).into_iter().map(|f| f.text + "\n").collect();
+            assert!(text.contains("strong") || text.contains("full"), "{text}");
+            for word in ["honk", "boomy", "harsh", "Sounds nasal"] {
+                assert!(!text.contains(word), "{text}");
+            }
+        }
     }
 
     #[test]

@@ -1,5 +1,7 @@
+mod adaptive;
 mod analyze;
 mod autostart;
+mod check;
 mod cli;
 mod devices;
 mod doctor;
@@ -13,12 +15,17 @@ mod linux_mic;
 mod mac_mic;
 mod options;
 mod picker;
+mod plain;
 mod profile;
 mod service;
+#[cfg(debug_assertions)]
+mod sim;
 mod store;
 mod take;
+mod ui;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod win_mic;
+mod wizard;
 
 /// Test-only allocator that counts allocations per thread, so tests can prove
 /// the audio path does not allocate.
@@ -60,6 +67,15 @@ mod alloc_count {
     }
 }
 
+/// The folder of the simulated computer of the end-to-end tests (`sim`), if one is in
+/// use. Always `None` in a release build.
+pub fn simulated() -> Option<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    return sim::dir();
+    #[cfg(not(debug_assertions))]
+    None
+}
+
 use clap::{Parser, Subcommand};
 use devices::{find, inputs, is_virtual, outputs};
 use engine::{MAX_MICS, MicCfg, MicDev, Res, Running, Shared};
@@ -77,6 +93,10 @@ use store::Store;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
+    /// For screen readers: numbered menus and plain lines, nothing redrawn, levels
+    /// in words. Setting MICMIC_PLAIN=1 does the same every time.
+    #[arg(long, global = true)]
+    plain: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -117,6 +137,9 @@ enum Cmd {
     /// Is micmic running, with what output, mic and profile. Exit code 0 when it
     /// runs, 3 when it does not.
     Status,
+    /// Is everything in place: virtual mic, mic, start at login, the running micmic.
+    /// Changes nothing; exit code 1 when something fails.
+    Check,
     /// Show the setup and the voice settings of the mixed mic, or of one mic.
     Show {
         /// A mic's own settings instead of the mixed mic's.
@@ -178,6 +201,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: cli::ProfileCmd,
     },
+    /// Learn from your calls and suggest a better profile (off until `adaptive on`).
+    Adaptive {
+        #[command(subcommand)]
+        cmd: adaptive::AdaptiveCmd,
+    },
     /// Guided tuning: check your level, read lines one at a time, hear the tested proposal
     /// against what goes out now, apply it (or copy a prompt for any AI chat).
     Doctor {
@@ -204,9 +232,10 @@ fn main() {
 }
 
 fn real_main() -> Res<()> {
-    let host = cpal::default_host();
+    let host = devices::host();
     let store = Store::default_location();
-    let cmd = Cli::parse().cmd;
+    let Cli { plain, cmd } = Cli::parse();
+    plain::init(plain);
     // Before anything lists devices: make the virtual mic (it may offer an install,
     // so before a screen takes over the terminal).
     #[cfg(target_os = "macos")]
@@ -222,7 +251,8 @@ fn real_main() -> Res<()> {
         }
     }
     let Some(cmd) = cmd else {
-        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        // Plain menus are lines in and lines out, so they need no terminal.
+        if plain::on() || (std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
             return home::run(&host, &store);
         }
         use clap::CommandFactory;
@@ -235,7 +265,12 @@ fn real_main() -> Res<()> {
             let tag = |n: &str| if is_virtual(n) { "   [virtual]" } else { "" };
             println!("Inputs:");
             for (n, _) in inputs(&host) {
-                println!("  {n}{}", tag(&n));
+                let software = if devices::is_software_mic(&n) {
+                    "   [software, already processed]"
+                } else {
+                    ""
+                };
+                println!("  {n}{}{software}", tag(&n));
             }
             println!("Outputs:");
             for (n, _) in outputs(&host) {
@@ -271,6 +306,7 @@ fn real_main() -> Res<()> {
             }
             Ok(())
         }
+        Cmd::Check => check::cmd(&host, &store),
         Cmd::Autostart { state } => autostart::autostart(&store, state.map(|s| s == "on")),
         Cmd::VirtualMic { undo, elevated } => win_mic::run(undo, elevated),
         Cmd::Profile { cmd } => {
@@ -279,6 +315,7 @@ fn real_main() -> Res<()> {
             }
             cli::profile(&store, cmd)
         }
+        Cmd::Adaptive { cmd } => adaptive::run(&store, cmd),
         Cmd::Doctor { undo: true, .. } => doctor::undo(&store),
         Cmd::Doctor { mic, phones, .. } => doctor::run(
             &host,
@@ -297,6 +334,8 @@ fn real_main() -> Res<()> {
             background,
         } => {
             if background {
+                #[cfg(windows)]
+                leave_own_console();
                 service::log_to_file(&store);
             }
             let mut control = match store.read_control() {
@@ -392,6 +431,7 @@ fn real_main() -> Res<()> {
             let tty_in = std::io::stdin().is_terminal();
             let tty_out = std::io::stdout().is_terminal();
             // In a terminal: the panel, redrawn in place. Else (or --quiet) lines.
+            let quiet = quiet || plain::on();
             let panel = !background && !quiet && tty_in && tty_out;
             // What to say before running: printed, or on the panel (which shows
             // where the sound goes on its own), or to the log.
@@ -441,6 +481,9 @@ fn real_main() -> Res<()> {
                 let (keys, l) = (store.clone(), live.clone());
                 std::thread::spawn(move || cli::live_keys(keys, l));
             }
+            if background {
+                adaptive::spawn(store.clone(), shared.clone());
+            }
             supervise(
                 &host,
                 &shared,
@@ -449,6 +492,25 @@ fn real_main() -> Res<()> {
                 !panel && !quiet && !background && tty_out,
                 background,
             )
+        }
+    }
+}
+
+/// Windows opens a console window for micmic when it starts at login (the Run key),
+/// and closing that window would end it. Detach when no other process shares the
+/// console; a terminal the run was typed in is left alone.
+#[cfg(windows)]
+fn leave_own_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleProcessList(ids: *mut u32, count: u32) -> u32;
+        fn FreeConsole() -> i32;
+    }
+    let mut ids = [0u32; 2];
+    // SAFETY: `ids` holds the two entries asked for.
+    unsafe {
+        if GetConsoleProcessList(ids.as_mut_ptr(), 2) == 1 {
+            FreeConsole();
         }
     }
 }
@@ -517,6 +579,13 @@ fn supervise(
     let held = || service::held_off(service::status(store).as_ref(), service::now(), me, wants());
     loop {
         let why = held();
+        // No mic was there when the run began (at login, devices can be late).
+        let mut c = shared.control();
+        if c.mics.is_empty() && settle_mics(&mut c, &real_inputs(host)) {
+            shared.set_control(c);
+        }
+        // Selected mics not connected when the devices were opened.
+        let mut missing = 0;
         let (running, out_name, waiting) = match &why {
             Some(why) => {
                 say(format!("Not feeding callers: {why}"));
@@ -525,6 +594,7 @@ fn supervise(
             None => match open(host, shared) {
                 Ok((run, out_name, msg)) => {
                     say(msg);
+                    missing = mic_devs(host, &shared.control()).1.len();
                     (Some(run), out_name, String::new())
                 }
                 Err(e) => {
@@ -534,7 +604,12 @@ fn supervise(
             },
         };
         live.held.store(why.is_some(), Ordering::Relaxed);
-        live.set_device(&out_name, &waiting);
+        beat.call = if out_name.is_empty() {
+            String::new()
+        } else {
+            devices::call_mic(&out_name, &devices::names(host))
+        };
+        live.set_device(&out_name, &waiting, &beat.call);
         beat.beat(store, shared, &out_name, &waiting, wants() && why.is_none(), true);
         let mut waited = 0;
         loop {
@@ -565,7 +640,10 @@ fn supervise(
                     break;
                 }
             }
-            if shared.stream_failed.load(Ordering::Relaxed) || (running.is_none() && waited >= 12) {
+            // A mic that shows up late (USB or Bluetooth after login) joins.
+            let joined =
+                missing > 0 && waited % 20 == 0 && mic_devs(host, &shared.control()).1.len() < missing;
+            if joined || shared.stream_failed.load(Ordering::Relaxed) || (running.is_none() && waited >= 12) {
                 break;
             }
         }
@@ -737,8 +815,14 @@ fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String
     };
     let out_name = out_name.clone();
     let run = engine::start(shared, chosen, out_dev.clone())?;
+    let to = if devices::is_cable(&out_name) {
+        let call = devices::call_mic(&out_name, &devices::names(host));
+        format!("{call} (pick it as the microphone in call apps)")
+    } else {
+        out_name.clone()
+    };
     let mut msg = format!(
-        "Mics: {}\nOutput: {out_name}",
+        "Mics: {}\nOutput: {to}",
         c.mics
             .iter()
             .filter(|m| !missing.contains(&m.name))

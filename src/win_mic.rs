@@ -8,6 +8,11 @@ type Res<T> = Result<T, Box<dyn std::error::Error>>;
 
 /// The interface name of the free VB-Cable (not the A+B or C+D cables).
 const CABLE: &str = "VB-Audio Virtual Cable";
+/// VB-Audio's own package, shipped next to micmic.exe by the Windows installer.
+const PACKAGE: &str = "VBCABLE_Driver_Pack46.zip";
+/// VB-Audio asks every distributor to say this.
+const NOTICE: &str =
+    "VB-CABLE by VB-Audio (www.vb-cable.com) is donationware, all participations are welcome.";
 /// VB-Cable's own name for its recording end.
 const ORIGINAL: &str = "CABLE Output";
 
@@ -59,7 +64,17 @@ pub fn run(_undo: bool, _elevated: bool) -> Res<()> {
 
 #[cfg(windows)]
 pub fn run(undo: bool, elevated: bool) -> Res<()> {
-    let changes = plan(&com::endpoints()?, undo)?;
+    if crate::simulated().is_some() {
+        return Err("a simulated computer has no VB-Cable to change".into());
+    }
+    let all = com::endpoints()?;
+    if !undo
+        && !all.iter().any(|e| e.interface == CABLE)
+        && let Some(zip) = package()
+    {
+        return com::install(&zip);
+    }
+    let changes = plan(&all, undo)?;
     if changes.is_empty() {
         println!("Nothing to change.");
         return Ok(());
@@ -83,8 +98,14 @@ pub fn run(undo: bool, elevated: bool) -> Res<()> {
 }
 
 #[cfg(windows)]
+fn package() -> Option<std::path::PathBuf> {
+    let zip = std::env::current_exe().ok()?.with_file_name(PACKAGE);
+    zip.is_file().then_some(zip)
+}
+
+#[cfg(windows)]
 mod com {
-    use super::{Change, Endpoint, Res};
+    use super::{Change, Endpoint, NOTICE, Res};
     use std::ffi::c_void;
     use windows::Win32::Devices::FunctionDiscovery::{
         PKEY_Device_DeviceDesc, PKEY_DeviceInterface_FriendlyName,
@@ -199,19 +220,56 @@ mod com {
         Ok(())
     }
 
+    /// A path inside single quotes in PowerShell.
+    fn quoted(p: &std::path::Path) -> String {
+        p.display().to_string().replace('\'', "''")
+    }
+
+    /// Run VB-Audio's own setup, and this command again after the restart it needs.
+    pub fn install(zip: &std::path::Path) -> Res<()> {
+        println!("Installing the virtual mic. {NOTICE}");
+        println!("Click \"Install Driver\" in VB-Audio's window, then restart Windows.");
+        let dir = std::env::temp_dir().join("micmic-vbcable");
+        let d = quoted(&dir);
+        powershell(&format!(
+            "$ErrorActionPreference='Stop'; Expand-Archive -Force -LiteralPath '{}' -DestinationPath '{d}'; \
+             Start-Process -FilePath '{d}\\VBCABLE_Setup_x64.exe' -WorkingDirectory '{d}' -Verb RunAs -Wait",
+            quoted(zip)
+        ))?;
+        // Runs once at the next sign-in, to name the mic.
+        let exe = std::env::current_exe()?;
+        std::process::Command::new("reg")
+            .args([
+                "add",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce",
+                "/v",
+                "micmic-virtual-mic",
+                "/d",
+                &format!("\"{}\" virtual-mic", exe.display()),
+                "/f",
+            ])
+            .status()?;
+        Ok(())
+    }
+
     /// Run this command again as administrator (Windows asks) and wait for it.
     pub fn elevate(undo: bool) -> Res<()> {
-        let exe = std::env::current_exe()?.display().to_string().replace('\'', "''");
+        let exe = quoted(&std::env::current_exe()?);
         let undo = if undo { ",'--undo'" } else { "" };
-        let script = format!(
+        powershell(&format!(
             "Start-Process -FilePath '{exe}' -ArgumentList 'virtual-mic','--elevated'{undo} -Verb RunAs -Wait"
-        );
+        ))
+    }
+
+    fn powershell(script: &str) -> Res<()> {
         let ok = std::process::Command::new("powershell")
-            .args(["-NoProfile", "-Command", &script])
+            .args(["-NoProfile", "-Command", script])
+            // Started from PowerShell 7, its module path would hide Expand-Archive.
+            .env_remove("PSModulePath")
             .status()?
             .success();
         ok.then_some(())
-            .ok_or_else(|| "Administrator rights were not given.".into())
+            .ok_or_else(|| "Not done: administrator rights were not given, or it failed.".into())
     }
 }
 
@@ -259,5 +317,23 @@ mod tests {
             ]
         );
         assert!(plan(&all[3..], false).is_err(), "no VB-Cable");
+    }
+
+    #[test]
+    fn finishes_a_half_done_setup_and_leaves_the_paid_cables() {
+        let half = [
+            end("MicMic", CABLE, true, false),
+            end("CABLE In 16ch", CABLE, false, false),
+            end("CABLE-A Output", "VB-Audio Cable A", true, false),
+        ];
+        assert_eq!(
+            plan(&half, false).unwrap(),
+            [Change::Show(half[1].id.clone(), false)]
+        );
+        let err = plan(&half[2..], false).unwrap_err().to_string();
+        assert!(
+            err.contains("vb-audio.com/Cable") && err.contains("restart"),
+            "{err}"
+        );
     }
 }

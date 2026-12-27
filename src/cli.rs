@@ -591,6 +591,10 @@ pub fn options(filter: Option<&str>) -> Res<()> {
             "Per mic, for `micmic setup --mic NAME KEY=VALUE`:".to_string(),
             options::MIC,
         ),
+        (
+            "Learning from calls, set with `micmic adaptive`:".to_string(),
+            options::ADAPTIVE,
+        ),
     ];
     let mut shown = false;
     for (title, rows) in sections {
@@ -693,8 +697,8 @@ pub fn picks(store: &Store, ranking: &store::Ranking) -> Vec<Pick> {
 pub struct Live {
     pub monitor: std::sync::Mutex<Option<String>>,
     pub reopen: std::sync::atomic::AtomicBool,
-    /// (output open now, why none is): set by the supervisor.
-    pub device: std::sync::Mutex<(String, String)>,
+    /// (output open now, why none is, mic call apps pick): set by the supervisor.
+    pub device: std::sync::Mutex<(String, String, String)>,
     /// Another micmic feeds the virtual mic, so this run sends nothing (`service::held_off`).
     pub held: std::sync::atomic::AtomicBool,
 }
@@ -704,13 +708,13 @@ impl Live {
         self.monitor.lock().ok().and_then(|m| m.clone())
     }
 
-    pub fn device(&self) -> (String, String) {
+    pub fn device(&self) -> (String, String, String) {
         self.device.lock().map(|d| d.clone()).unwrap_or_default()
     }
 
-    pub fn set_device(&self, output: &str, waiting: &str) {
+    pub fn set_device(&self, output: &str, waiting: &str, call: &str) {
         if let Ok(mut d) = self.device.lock() {
-            *d = (output.to_string(), waiting.to_string());
+            *d = (output.to_string(), waiting.to_string(), call.to_string());
         }
     }
 }
@@ -784,7 +788,7 @@ impl RunKeys {
         let mut k = Self {
             store,
             live,
-            host: cpal::default_host(),
+            host: crate::devices::host(),
             layer,
             start: Default::default(),
             list,
@@ -932,6 +936,7 @@ impl RunKeys {
                     } else {
                         c.out.clone()
                     };
+                    let to = crate::devices::call_mic(&to, &crate::devices::names(&self.host));
                     format!("Output: the virtual mic ({to}). Callers hear you.")
                 } else if Some(&next) == self.live.monitor().as_ref() {
                     save = false;

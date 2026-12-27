@@ -6,7 +6,6 @@ use cpal::{Device, DeviceType, Host, InterfaceType};
 /// The virtual mic micmic is meant to feed (see `scripts/` and `linux_mic.rs`).
 pub const MICMIC: &str = "MicMic";
 /// The name of the virtual mic micmic makes on macOS (`mac_mic`).
-#[cfg(target_os = "macos")]
 pub const VIRTUAL_DEVICE: &str = "MicMic Virtual Device";
 
 const VIRTUAL: [&str; 10] = [
@@ -21,6 +20,15 @@ const VIRTUAL: [&str; 10] = [
     "voicemeeter",
     "aggregate",
 ];
+
+/// The system's audio (in the end-to-end tests, the simulated one).
+pub fn host() -> Host {
+    #[cfg(debug_assertions)]
+    if let Some(h) = crate::sim::host() {
+        return h;
+    }
+    cpal::default_host()
+}
 
 pub fn name_of(d: &Device) -> String {
     d.description()
@@ -39,6 +47,15 @@ fn plain(name: String) -> String {
 pub fn is_virtual(name: &str) -> bool {
     let n = name.to_lowercase();
     VIRTUAL.iter().any(|v| n.contains(v))
+}
+
+/// Apps that clean a mic and offer the result as another one. They stay usable as
+/// mics; this only tells them apart from hardware.
+const SOFTWARE_MICS: [&str; 5] = ["nvidia broadcast", "rtx voice", "sonar", "krisp", "voicemod"];
+
+pub fn is_software_mic(name: &str) -> bool {
+    let n = name.to_lowercase();
+    SOFTWARE_MICS.iter().any(|s| n.contains(s))
 }
 
 /// Virtual devices that call apps can pick as a microphone. The rest of `VIRTUAL`
@@ -68,8 +85,88 @@ pub fn auto_output<T>(outs: &[(String, T)]) -> Option<&(String, T)> {
         .or_else(|| outs.iter().find(|(name, _)| is_cable(name)))
 }
 
+/// The BlackHole builds `mac_mic` wraps in `VIRTUAL_DEVICE`, in the order it tries them.
+const WRAPPED: [&str; 2] = ["BlackHole 2ch", "BlackHole 16ch"];
+
+/// The BlackHole that `VIRTUAL_DEVICE` stands for, when that device is there.
+pub fn wrapped(names: &[String]) -> Option<&'static str> {
+    let has = |w: &str| names.iter().any(|n| n == w);
+    WRAPPED.into_iter().find(|w| has(VIRTUAL_DEVICE) && has(w))
+}
+
+/// The microphone to pick in a call app when micmic plays to `output`; every screen
+/// and message names it through here. `names`: the devices there are.
+pub fn call_mic(output: &str, names: &[String]) -> String {
+    if !is_virtual(output) {
+        // Linux plays to the sound server, which routes to the MicMic it made.
+        return MICMIC.into();
+    }
+    if wrapped(names) == Some(output) {
+        return VIRTUAL_DEVICE.into();
+    }
+    let l = output.to_lowercase();
+    if !(l.contains("cable") || l.contains("voicemeeter")) || !output.contains("Input") {
+        return output.into();
+    }
+    // VB-Cable's recording end, renamed by `micmic virtual-mic`.
+    if let Some(driver) = output.strip_prefix("CABLE Input") {
+        let renamed = format!("{MICMIC}{driver}");
+        if names.contains(&renamed) {
+            return renamed;
+        }
+    }
+    output.replacen("Input", "Output", 1)
+}
+
+/// Every device name, inputs and outputs (for `call_mic`).
+pub fn names(host: &Host) -> Vec<String> {
+    let all = inputs(host).into_iter().chain(outputs(host));
+    all.map(|(n, _)| n).collect()
+}
+
 /// Parts of output names that are speakers, or may be: they feed back into the live mics.
-const LOUD: [&str; 4] = ["speaker", "built-in output", "hdmi", "displayport"];
+/// Systems translate device names, so "speaker" is listed in other languages too.
+const LOUD: &[&str] = &[
+    "speaker",
+    "built-in output",
+    "hdmi",
+    "displayport",
+    "lautsprecher",
+    "haut-parleur",
+    "altavoc",
+    "altavoz",
+    "altifalante",
+    "alto-falante",
+    "altoparlant",
+    "luidspreker",
+    "högtalare",
+    "højtt",
+    "højtal",
+    "høyttal",
+    "kaiutin",
+    "kaiutti",
+    "głośnik",
+    "reproduktor",
+    "hangszóró",
+    "difuzo",
+    "zvučni",
+    "zvočni",
+    "hoparlör",
+    "ηχεί",
+    "динамик",
+    "динаміки",
+    "колонк",
+    "гучномов",
+    "високоговорител",
+    "тонколон",
+    "スピーカ",
+    "扬声器",
+    "揚聲器",
+    "喇叭",
+    "스피커",
+    "مكبر",
+    "רמקול",
+];
 /// Generic Linux outputs (ALSA and sound-server defaults): whatever the system plays
 /// to, often speakers. Matched as the whole name or its start before ':'.
 const GENERIC: [&str; 4] = ["default", "sysdefault", "pulse", "pipewire"];
@@ -123,6 +220,11 @@ pub fn outputs(host: &Host) -> Vec<(String, Device)> {
         .unwrap_or_default()
 }
 
+/// The output the system plays to, by name.
+pub fn default_output(host: &Host) -> Option<String> {
+    host.default_output_device().map(|d| name_of(&d))
+}
+
 /// Exact name first, then a case-insensitive substring.
 pub fn find<'a>(list: &'a [(String, Device)], query: &str) -> Option<&'a (String, Device)> {
     if query.is_empty() {
@@ -161,6 +263,62 @@ mod tests {
         assert_eq!(pick(&o).as_deref(), Some("CABLE Input (VB-Audio Virtual Cable)"));
         // Our own virtual mic is never offered as a mic to read from.
         assert!(is_virtual("MicMic"));
+    }
+
+    #[test]
+    fn software_mics_are_told_apart_but_still_read() {
+        for n in [
+            "Microphone (NVIDIA Broadcast)",
+            "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)",
+            "krisp microphone",
+        ] {
+            assert!(is_software_mic(n) && !is_virtual(n), "{n}");
+        }
+        assert!(!is_software_mic("Microphone (USB Audio Device)"));
+    }
+
+    #[test]
+    fn the_mic_to_pick_has_one_name() {
+        let call = |out: &str, names: &[&str]| {
+            call_mic(out, &names.iter().map(|n| n.to_string()).collect::<Vec<_>>())
+        };
+        // macOS: BlackHole and the device micmic made over it are one mic to pick.
+        let mac = ["BlackHole 2ch", "BlackHole 16ch", VIRTUAL_DEVICE];
+        assert_eq!(call("BlackHole 2ch", &mac), VIRTUAL_DEVICE);
+        assert_eq!(call(VIRTUAL_DEVICE, &mac), VIRTUAL_DEVICE);
+        assert_eq!(call("BlackHole 16ch", &mac), "BlackHole 16ch");
+        assert_eq!(call("BlackHole 2ch", &["BlackHole 2ch"]), "BlackHole 2ch");
+        // Windows: the recording end, under the name it has now.
+        let input = "CABLE Input (VB-Audio Virtual Cable)";
+        assert_eq!(call(input, &[input]), "CABLE Output (VB-Audio Virtual Cable)");
+        let renamed = "MicMic (VB-Audio Virtual Cable)";
+        assert_eq!(call(input, &[input, renamed]), renamed);
+        // Linux: whatever the sound server's device is called.
+        assert_eq!(call("pipewire", &[]), "MicMic");
+    }
+
+    #[test]
+    fn speakers_in_other_languages_are_not_headphones() {
+        let outs: Vec<String> = [
+            "Lautsprecher (Realtek Audio)",
+            "Динамики (Realtek Audio)",
+            "Haut-parleurs (Realtek Audio)",
+            "Altavoces (Realtek Audio)",
+            "Alto-falantes (Realtek Audio)",
+            "Głośniki (Realtek Audio)",
+            "MacBook Pro-Lautsprecher",
+            "扬声器 (Realtek Audio)",
+            "スピーカー (Realtek Audio)",
+            "Hoparlör (Realtek Audio)",
+            "Kopfhörer (Realtek Audio)",
+            "Наушники (Realtek Audio)",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(
+            headphones(&outs, &[]),
+            ["Kopfhörer (Realtek Audio)", "Наушники (Realtek Audio)"]
+        );
     }
 
     #[test]

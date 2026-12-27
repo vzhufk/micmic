@@ -6,20 +6,26 @@
 //! meanwhile is kept) and makes sure the background micmic runs; it reloads
 //! config.json by itself. `h` plays the draft to headphones in this process, writing
 //! neither config.json nor status.json, so the background run keeps feeding callers.
-//! `t` runs the doctor for the mixed mic.
+//! `t` runs the doctor for the mixed mic. `c` shows `micmic check`, `w` (and a
+//! first run without config.json) the setup (`wizard`).
 //!
-//! The terminal: alternate screen, hidden cursor and raw mode, all undone by
+//! Drawing is ratatui's (`ui`). The terminal: alternate screen, hidden cursor and raw mode, all undone by
 //! `restore` (on drop, on a panic, and before `process::exit`). Raw mode is switched
 //! here and not with `keys::Raw` because `restore` must also work from other threads
 //! that end the process.
 
+use crate::autostart::Login;
 use crate::cli::{self, Act, Pick, RunKeys};
 use crate::devices::{self, is_cable, outputs};
 use crate::engine::{self, Control, MAX_MICS, MicCfg, Res, Shared};
 use crate::keys::{self, Key};
+use crate::plain;
 use crate::profile::Profile;
 use crate::service::{self, Status};
 use crate::store::Store;
+use crate::ui::{self, Button, HomeView, Page, Part, Signal, Tone, button};
+use crate::wizard;
+use ratatui::{Frame, Terminal, backend::CrosstermBackend};
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,11 +36,6 @@ use std::time::{Duration, Instant};
 const TICK: Duration = Duration::from_millis(250);
 /// Device lists are read again this often (plugging in shows up).
 const DEVICES_EVERY: Duration = Duration::from_secs(5);
-/// The level bar spans this many dB below full scale.
-const BAR_RANGE_DB: f32 = 60.0;
-const BAR_WIDTH: usize = 10;
-/// Lines of a message at most.
-const MSG_LINES: usize = 4;
 
 // --- The terminal ---
 
@@ -44,6 +45,8 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Some while the `micmic run` panel owns the screen: its message line.
 static PANEL_MSG: Mutex<Option<String>> = Mutex::new(None);
 static HOOK: Once = Once::new();
+/// ratatui's screen, made anew by `enter`.
+static TERM: Mutex<Option<Terminal<CrosstermBackend<std::io::Stdout>>>> = Mutex::new(None);
 
 /// On a panic, give the terminal back first (once per process). Also used by the
 /// line-by-line keys of `micmic run`, which hold raw mode on their own thread.
@@ -58,13 +61,18 @@ pub fn install_hook() {
 }
 
 /// Take the screen: alternate screen, cursor hidden, raw mode.
-fn enter() -> std::io::Result<()> {
+pub fn enter() -> std::io::Result<()> {
     install_hook();
     crossterm::terminal::enable_raw_mode()?;
     let mut out = std::io::stdout().lock();
     ACTIVE.store(true, Ordering::SeqCst);
     write!(out, "\x1b[?1049h\x1b[?25l\x1b[H\x1b[2J")?;
-    out.flush()
+    crossterm::execute!(out, crossterm::event::EnableMouseCapture)?;
+    out.flush()?;
+    if let Ok(mut t) = TERM.lock() {
+        *t = Some(Terminal::new(CrosstermBackend::new(std::io::stdout()))?);
+    }
+    Ok(())
 }
 
 /// Give the terminal back as it was: raw mode off and the cursor shown always (a
@@ -77,6 +85,9 @@ pub fn restore() {
     let mut out = std::io::stdout().lock();
     let entered = ACTIVE.swap(false, Ordering::SeqCst);
     if std::io::stdout().is_terminal() {
+        if entered {
+            let _ = crossterm::execute!(out, crossterm::event::DisableMouseCapture);
+        }
         let _ = write!(out, "\x1b[?25h{}", if entered { "\x1b[?1049l" } else { "" });
         let _ = out.flush();
     }
@@ -111,7 +122,7 @@ fn panel_msg() -> String {
     PANEL_MSG.lock().ok().and_then(|m| m.clone()).unwrap_or_default()
 }
 
-fn term_size() -> (usize, usize) {
+pub fn term_size() -> (usize, usize) {
     crossterm::terminal::size()
         .map(|(w, h)| (w as usize, h as usize))
         .unwrap_or((80, 24))
@@ -123,73 +134,78 @@ pub enum Style {
     Bold,
     Dim,
     Selected,
+    Good,
+    Warn,
+    Bad,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub style: Style,
     pub text: String,
+    /// The entry of a list this line is, for a click.
+    pub choice: Option<usize>,
+}
+
+impl Line {
+    /// This line as entry `i` of its list.
+    pub fn at(mut self, i: usize) -> Line {
+        self.choice = Some(i);
+        self
+    }
 }
 
 fn line(style: Style, text: impl Into<String>) -> Line {
     Line {
         style,
         text: text.into(),
+        choice: None,
     }
 }
 
-fn plain(t: impl Into<String>) -> Line {
+pub fn plain(t: impl Into<String>) -> Line {
     line(Style::Plain, t)
 }
 
-fn dim(t: impl Into<String>) -> Line {
+pub fn dim(t: impl Into<String>) -> Line {
     line(Style::Dim, t)
 }
 
-fn bold(t: impl Into<String>) -> Line {
+pub fn bold(t: impl Into<String>) -> Line {
     line(Style::Bold, t)
 }
 
-/// Draw `lines` from the top, each cut to the width, and clear the rest.
-fn draw(lines: &[Line]) {
-    let (w, h) = term_size();
-    let n = lines.len().min(h);
-    let mut s = String::from("\x1b[H");
-    for (i, l) in lines.iter().take(n).enumerate() {
-        let (a, b) = match l.style {
-            Style::Plain => ("", ""),
-            Style::Bold => ("\x1b[1m", "\x1b[0m"),
-            Style::Dim => ("\x1b[2m", "\x1b[0m"),
-            Style::Selected => ("\x1b[7m", "\x1b[0m"),
-        };
-        s += a;
-        // One column spare, so a full line never wraps.
-        s += &fit(&l.text, w.saturating_sub(1));
-        s += b;
-        s += "\x1b[K";
-        if i + 1 < n {
-            s += "\r\n";
-        }
-    }
-    s += "\x1b[J";
-    let mut out = std::io::stdout().lock();
+pub fn selected(t: impl Into<String>) -> Line {
+    line(Style::Selected, t)
+}
+
+/// `NO_COLOR` set to anything (no-color.org).
+fn colourless() -> bool {
+    std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty())
+}
+
+/// Draw a frame, unless the screen has been given back.
+pub fn draw_with(frame: impl FnOnce(&mut Frame)) {
+    // Held while drawing (the backend's own writes re-enter it).
+    let _out = std::io::stdout().lock();
     if !ACTIVE.load(Ordering::SeqCst) {
         return;
     }
-    let _ = out.write_all(s.as_bytes());
-    let _ = out.flush();
+    if let Ok(mut t) = TERM.lock()
+        && let Some(t) = t.as_mut()
+    {
+        let _ = t.draw(|f| {
+            frame(f);
+            if colourless() {
+                ui::no_colour(f.buffer_mut());
+            }
+        });
+    }
 }
 
-/// At most `w` characters.
-pub fn fit(s: &str, w: usize) -> String {
-    s.chars().take(w).collect()
-}
-
-/// `left` and `right` on one line of width `w` (right-aligned when there is room).
-pub fn spread(left: &str, right: &str, w: usize) -> String {
-    let used = left.chars().count() + right.chars().count();
-    let gap = w.saturating_sub(used + 1).max(3);
-    format!("{left}{}{right}", " ".repeat(gap))
+/// Draw a page.
+pub fn show_page(p: &Page) {
+    draw_with(|f| ui::page(f, p));
 }
 
 /// Words wrapped to `w` columns, at most `max` lines.
@@ -232,33 +248,6 @@ pub fn hints(text: &str, w: usize) -> Vec<String> {
     out
 }
 
-/// `text` wrapped under the "Callers hear" column, dim.
-fn indented(text: &str, w: usize) -> impl Iterator<Item = Line> {
-    const IN: &str = "              ";
-    wrap(text, w.saturating_sub(IN.len() + 1), MSG_LINES)
-        .into_iter()
-        .map(|l| dim(format!("{IN}{l}")))
-}
-
-/// A level as a bar of `width` cells: empty at -60 dBFS, full at 0.
-pub fn bar(db: f32, width: usize) -> String {
-    let frac = if db.is_finite() {
-        ((db + BAR_RANGE_DB) / BAR_RANGE_DB).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let full = (frac * width as f32).round() as usize;
-    "▮".repeat(full) + &"▯".repeat(width - full)
-}
-
-/// A level bar and its number.
-pub fn level(db: f32) -> String {
-    if !db.is_finite() || db <= -99.0 {
-        return format!("{}  -- dBFS", bar(db, BAR_WIDTH));
-    }
-    format!("{} {:>4.0} dBFS", bar(db, BAR_WIDTH), db)
-}
-
 /// The rows of a list of `len` to show in `rows` lines so `cur` is in view.
 pub fn window(cur: usize, len: usize, rows: usize) -> std::ops::Range<usize> {
     if len <= rows {
@@ -271,77 +260,82 @@ pub fn window(cur: usize, len: usize, rows: usize) -> std::ops::Range<usize> {
 
 // --- What runs now ---
 
-/// The top of every screen: is micmic running, and what callers hear.
-pub fn status_lines(s: Option<&Status>, now: u64, w: usize) -> Vec<Line> {
-    const IN: &str = "              ";
-    let mut v = Vec::new();
+/// The home screen's picture of what callers get now.
+#[derive(Debug)]
+pub struct Now {
+    pub signal: Signal,
+    /// From the mic, dBFS; `None` while nothing is read.
+    pub level: Option<f32>,
+    /// What callers hear, or what to do about it.
+    pub sentence: String,
+    pub notes: Vec<String>,
+}
+
+/// `idle`: the path the draft would take, shown while nothing runs.
+pub fn now_playing(s: Option<&Status>, idle: Signal) -> Now {
     let Some(s) = s else {
-        v.push(bold(spread("micmic", "○ Not running", w)));
-        v.push(plain(""));
-        v.push(plain(
-            "Callers hear  nothing from micmic: it is not running. s saves and starts it.",
-        ));
-        return v;
-    };
-    let place = if s.background {
-        format!(
-            "● Running in the background ({})",
-            service::ago(now.saturating_sub(s.started))
-        )
-    } else {
-        "● Running in another terminal".into()
-    };
-    v.push(bold(spread("micmic", &place, w)));
-    v.push(plain(""));
-    if !s.waiting.is_empty() {
-        v.push(plain(format!(
-            "Callers hear  nothing yet: waiting for devices ({}).",
-            s.waiting
-        )));
-    } else {
-        let profile = if s.bypass {
-            "raw mic (bypass)"
-        } else if s.profile.is_empty() {
-            "your own settings"
-        } else {
-            &s.profile_name
+        return Now {
+            signal: Signal {
+                flowing: false,
+                ..idle
+            },
+            level: None,
+            sentence: "Callers hear nothing from micmic: it is not running. Save & run starts it.".into(),
+            notes: Vec::new(),
         };
-        let from = format!("Callers hear  {}  {}", s.mic, level(s.in_db));
-        let to = format!("->  {profile}  ->  {}", s.output);
-        // Two lines when one would cut the output off.
-        if from.chars().count() + 2 + to.chars().count() < w {
-            v.push(plain(format!("{from}  {to}")));
-        } else {
-            v.push(plain(from));
-            v.push(plain(format!("{IN}{to}")));
-        }
-        if s.muted {
-            v.push(plain(format!(
-                "{IN}MUTED: callers hear silence (`micmic unmute`)."
-            )));
-        } else {
-            v.push(dim(format!(
-                "{IN}In Teams, Zoom or Discord pick the microphone \"{}\".",
-                service::call_mic(&s.output)
-            )));
-        }
-        for m in &s.mic_profiles {
+    };
+    let voice = if s.bypass {
+        "processing off"
+    } else if s.profile.is_empty() {
+        "your settings"
+    } else {
+        &s.profile_name
+    };
+    let waiting = !s.waiting.is_empty();
+    let call = if s.output.is_empty() {
+        idle.call
+    } else {
+        s.call_mic()
+    };
+    let sentence = if waiting {
+        format!("Callers hear nothing yet: waiting for devices ({}).", s.waiting)
+    } else if s.muted {
+        "Callers hear silence: you are muted. Unmute (m) turns you back on.".into()
+    } else if s.bypass {
+        format!("Callers hear your mic as it is. In your call app pick the microphone \"{call}\".")
+    } else {
+        format!("Callers hear you. In your call app pick the microphone \"{call}\".")
+    };
+    let mut notes: Vec<String> = s
+        .mic_profiles
+        .iter()
+        .map(|m| {
             let p = if m.profile_name.is_empty() {
                 "own settings"
             } else {
                 &m.profile_name
             };
-            v.push(dim(format!("{IN}(+ {}'s own profile {p} runs first)", m.mic)));
-        }
-    }
+            format!("(+ {}'s own profile {p} runs first)", m.mic)
+        })
+        .collect();
     if s.version != env!("CARGO_PKG_VERSION") {
-        v.push(dim(format!(
-            "{IN}It runs micmic {}: x then s restarts it as {}.",
+        notes.push(format!(
+            "It runs micmic {}: Stop, then Save & run, restarts it as {}.",
             s.version,
             env!("CARGO_PKG_VERSION")
-        )));
+        ));
     }
-    v
+    Now {
+        signal: Signal {
+            mic: if s.mic.is_empty() { idle.mic } else { s.mic.clone() },
+            voice: voice.to_string(),
+            call,
+            flowing: !waiting && !s.muted,
+        },
+        level: (!waiting).then_some(s.in_db),
+        sentence,
+        notes,
+    }
 }
 
 // --- The draft: pure changes to a Control ---
@@ -446,8 +440,13 @@ pub fn next_mic(c: &Control, real: &[String]) -> Option<String> {
 }
 
 /// Outputs to offer for callers: the virtual cables call apps can pick as a mic.
+/// A BlackHole that micmic's own device stands for is left out: they are one mic.
 pub fn output_choices(outs: &[String]) -> Vec<String> {
-    outs.iter().filter(|n| devices::is_cable(n)).cloned().collect()
+    let hidden = devices::wrapped(outs);
+    outs.iter()
+        .filter(|n| devices::is_cable(n) && Some(n.as_str()) != hidden)
+        .cloned()
+        .collect()
 }
 
 /// The name "Automatic" plays to now.
@@ -587,25 +586,25 @@ pub fn profile_text(store: &Store, c: &Control, picks: &[Pick]) -> String {
 /// The Mic row.
 pub fn mic_text(c: &Control, real: &[String]) -> String {
     if c.blend {
-        return "Overlay of your mics (`micmic setup mode=auto` undoes it)".into();
+        return "All your mics mixed (`micmic setup mode=auto` undoes it)".into();
     }
     if c.auto {
-        return "Automatic (the clearest of your mics)".into();
+        return "Automatic (the clearest mic)".into();
     }
     match c.mics.get(c.fixed) {
         Some(m) if real.contains(&m.name) => m.name.clone(),
         Some(m) => format!("{} (not connected)", m.name),
-        None => "Automatic (the clearest of your mics)".into(),
+        None => "Automatic (the clearest mic)".into(),
     }
 }
 
 /// The Output row.
-pub fn output_text(c: &Control, outs: &[String]) -> String {
+pub fn output_text(c: &Control, outs: &[String], names: &[String]) -> String {
     if c.out.is_empty() {
         return match auto_name(outs) {
-            Some(n) => format!("Automatic: {n} (virtual mic)"),
-            None if cfg!(target_os = "linux") => "Automatic: MicMic (made when micmic starts)".into(),
-            None => "Automatic: no virtual mic found (Enter shows how to get one)".into(),
+            Some(n) => format!("Automatic ({})", devices::call_mic(&n, names)),
+            None if cfg!(target_os = "linux") => "Automatic (MicMic, made on start)".into(),
+            None => "No virtual mic found (Enter shows how to get one)".into(),
         };
     }
     if !is_cable(&c.out) {
@@ -613,7 +612,7 @@ pub fn output_text(c: &Control, outs: &[String]) -> String {
     } else if !outs.contains(&c.out) {
         format!("{} (not connected)", c.out)
     } else {
-        format!("{} (virtual mic)", c.out)
+        format!("{} (virtual mic)", devices::call_mic(&c.out, names))
     }
 }
 
@@ -622,18 +621,268 @@ pub fn output_text(c: &Control, outs: &[String]) -> String {
 const ROWS: [&str; 4] = ["Profile", "Mic", "Output", "At login"];
 
 const ROW_HELP: [&str; 4] = [
-    "What callers hear. * fits your voice (t tunes and finds out).",
-    "Which mic is read. Automatic takes the clearest of your mics as you talk.",
-    "The virtual mic micmic writes to. Call apps pick its other end as their microphone.",
-    "Run micmic in the background every time you log in. Enter switches it.",
+    "How your voice sounds to callers. * fits your voice: Tune my voice finds out.",
+    "Which mic micmic listens to. Automatic takes the clearest one as you talk.",
+    "The virtual mic micmic speaks into. Your call app picks its other end.",
+    "Start micmic by itself every time you log in. Enter switches it.",
 ];
 
-const HOME_KEYS: &str = "↑/↓ move  Enter change  h hear it  t tune my voice  s save & run  x stop  q quit";
+pub const HOME_KEYS: &str = "↑/↓ move  ←/→ buttons  Enter choose  Esc quit  ? help";
+
+/// The keys of the action buttons, in their order: Enter on a button is its key.
+const ACTIONS: [char; 9] = ['s', 't', 'h', 'm', 'x', 'c', 'w', '?', 'q'];
+
+/// The action buttons of the home screen.
+/// `raw`: whether the raw mic is heard, `None` while not hearing yourself.
+pub fn actions(muted: bool, raw: Option<bool>) -> Vec<Button> {
+    let hear = if raw.is_some() {
+        "Stop hearing"
+    } else {
+        "Hear myself"
+    };
+    let effects = if raw == Some(true) {
+        "Effects on"
+    } else {
+        "Raw mic"
+    };
+    let mute = if muted { "Unmute" } else { "Mute" };
+    let mut labels = vec![
+        "Save & run",
+        "Tune my voice",
+        hear,
+        mute,
+        "Stop",
+        "Check",
+        "Setup",
+        "Help",
+        "Quit",
+    ];
+    let mut keys = ACTIONS.to_vec();
+    if raw.is_some() {
+        labels.insert(3, effects);
+        keys.insert(3, 'b');
+    }
+    labels
+        .into_iter()
+        .zip(keys)
+        .map(|(l, k)| button(l, Some(k)))
+        .collect()
+}
+
+/// Where the highlight goes: the rows one below the other, then the buttons as one
+/// line of their own, which ←/→ walk along.
+/// `n`: how many buttons there are.
+pub fn step(cur: usize, k: Key, n: usize) -> usize {
+    let rows = ROWS.len();
+    let on_button = cur >= rows;
+    match k {
+        Key::Up if on_button => rows - 1,
+        Key::Up if cur == 0 => rows,
+        Key::Up => cur - 1,
+        Key::Down if on_button => 0,
+        Key::Down => cur + 1,
+        Key::Left if on_button => rows + cli::ring(Some(cur - rows), n, -1),
+        Key::Right if on_button => rows + cli::ring(Some(cur - rows), n, 1),
+        _ => cur,
+    }
+}
+
+/// The `?` box.
+pub const HELP: &[&str] = &[
+    "Arrows, Enter, Esc. Or a letter:",
+    "",
+    "s  save, run in the background",
+    "t  tune my voice: record, improve",
+    "h  hear myself on headphones, on/off",
+    "b  raw mic or effects, to compare",
+    "m  mute or unmute (callers hear silence)",
+    "x  stop micmic",
+    "c  check everything is in place",
+    "w  setup again, step by step",
+    "q  quit (micmic keeps running)",
+    "",
+    "Any key closes this.",
+];
+
+/// One line on whether micmic is live and will be after the next login.
+pub fn health(s: Option<&Status>, login: Option<&Login>, now: u64) -> (Tone, String) {
+    let (mut tone, live) = match s {
+        None => (Tone::Bad, "○ Not running".to_string()),
+        Some(s) if !s.waiting.is_empty() => (Tone::Warn, "● Running, waiting for devices".into()),
+        Some(s) => (
+            if s.muted { Tone::Warn } else { Tone::Good },
+            format!(
+                "● Live{}{}",
+                if s.background {
+                    format!(
+                        " in the background ({})",
+                        service::ago(now.saturating_sub(s.started))
+                    )
+                } else {
+                    " in another terminal".into()
+                },
+                if s.muted { ", MUTED" } else { "" }
+            ),
+        ),
+    };
+    let after = match login {
+        Some(Login::On) if crate::autostart::caveat().is_some() => {
+            "may not start at login (check says why)".to_string()
+        }
+        Some(Login::On) => "starts at login".to_string(),
+        Some(Login::Off) => "does not start at login".into(),
+        Some(Login::Broken(why)) => {
+            tone = Tone::Bad;
+            format!("will NOT start at login: {why}")
+        }
+        None => "start at login unknown".into(),
+    };
+    (tone, format!("{live} · {after}"))
+}
+
+/// The home screen's words, without marks, boxes or bars.
+fn plain_status(v: &HomeView) -> Vec<String> {
+    let health = v
+        .health
+        .1
+        .trim_start_matches(['●', '○', ' '])
+        .replace(" · ", ", ");
+    let mut out = vec![format!("{health}."), v.sentence.clone()];
+    out.extend(v.notes.iter().cloned());
+    if let Some(db) = v.level {
+        out.push(format!("Your mic level: {}.", plain::level(db)));
+    }
+    if v.dirty {
+        out.push("Unsaved changes: Save and run gives them to your callers.".into());
+    }
+    out
+}
+
+/// The numbered menu: the settings (keys `1` to `4`, their row), then the actions
+/// but Help and Quit, each with the key that does it.
+fn plain_menu(v: &HomeView) -> Vec<(String, Key)> {
+    let rows = v
+        .rows
+        .iter()
+        .zip('1'..)
+        .map(|((name, value), n)| (format!("{name}: {value}"), Key::Char(n)));
+    let actions = v
+        .buttons
+        .iter()
+        .filter_map(|b| Some((b.label.clone(), b.key?)))
+        .filter(|(_, k)| !matches!(k, '?' | 'q'))
+        .map(|(l, k)| (l, Key::Char(k)));
+    rows.chain(actions).collect()
+}
+
+/// A picker's entry on one line: no columns, the mark in words.
+fn plain_item(label: &str, detail: &str) -> String {
+    let words = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut s = match words.strip_prefix("* ") {
+        Some(rest) => format!("{rest}, fits your voice"),
+        None => words,
+    };
+    if !detail.is_empty() {
+        s = format!("{s}. {detail}");
+    }
+    s
+}
 
 /// One entry of a picker.
 struct Item {
     label: String,
     detail: String,
+}
+
+/// `text` after `head`, the lines that follow indented under it.
+fn hanging(head: &str, text: &str, w: usize) -> Vec<String> {
+    let n = head.chars().count();
+    wrap(text, w.saturating_sub(n).max(16), 6)
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| {
+            if i == 0 {
+                format!("{head}{l}")
+            } else {
+                format!("{}{l}", " ".repeat(n))
+            }
+        })
+        .collect()
+}
+
+/// The `micmic check` report as a page: a verdict, then a mark and a word per line.
+pub fn check_page(items: &[crate::check::Item], w: usize) -> Page {
+    use crate::check::Level;
+    let count = |l: Level| items.iter().filter(|i| i.level == l).count();
+    let (fails, notes) = (count(Level::Fail), count(Level::Note));
+    let (tone, verdict) = match (fails, notes) {
+        (0, 0) => (Tone::Good, "All good: micmic is ready.".to_string()),
+        (0, _) => (Tone::Good, "Ready. There are notes worth a look.".into()),
+        (1, _) => (Tone::Bad, "1 thing needs fixing.".into()),
+        (n, _) => (Tone::Bad, format!("{n} things need fixing.")),
+    };
+    let mut body = vec![Part::Text(bold(verdict)), Part::Text(plain(""))];
+    for i in items {
+        let (tag, style) = match i.level {
+            Level::Ok => ("✓ ok  ", Style::Good),
+            Level::Note => ("! note", Style::Warn),
+            Level::Fail => ("✗ FAIL", Style::Bad),
+        };
+        let head = if w >= 50 {
+            format!("{tag}  {:<13} ", i.what)
+        } else {
+            format!("{tag}  {}: ", i.what)
+        };
+        body.extend(
+            hanging(&head, &i.detail, w)
+                .into_iter()
+                .map(|t| Part::Text(line(style, t))),
+        );
+        if !i.fix.is_empty() {
+            body.extend(
+                hanging("        Fix: ", &i.fix, w)
+                    .into_iter()
+                    .map(|t| Part::Text(plain(t))),
+            );
+        }
+    }
+    Page {
+        right: "check".into(),
+        title: "micmic check".into(),
+        tone: Some(tone),
+        body,
+        buttons: vec![button("Back", None)],
+        keys: "any key back",
+        ..Default::default()
+    }
+}
+
+/// A list to choose from, the highlighted entry explained below it.
+pub fn pick_page(title: &str, about: &str, items: &[(String, String)], cur: usize, w: usize) -> Page {
+    let mut body: Vec<Part> = Vec::new();
+    if !about.is_empty() {
+        body.extend(wrap(about, w, 3).into_iter().map(|l| Part::Text(dim(l))));
+        body.push(Part::Text(plain("")));
+    }
+    for (i, (label, _)) in items.iter().enumerate() {
+        let mark = if i == cur { "›" } else { " " };
+        let text = ui::cut(&format!("{mark} {label}"), w);
+        let l = if i == cur { selected(text) } else { plain(text) };
+        body.push(Part::Text(l.at(i)));
+    }
+    let note = items.get(cur).map_or_else(Vec::new, |(_, detail)| {
+        wrap(detail, w, 3)
+            .into_iter()
+            .map(|l| dim(format!(" {l}")))
+            .collect()
+    });
+    Page {
+        title: title.to_string(),
+        body,
+        note,
+        keys: "↑/↓ move  Enter choose  Esc back",
+        ..Default::default()
+    }
 }
 
 struct Home<'a> {
@@ -646,15 +895,22 @@ struct Home<'a> {
     row: usize,
     msg: String,
     status: Option<Status>,
-    login: Option<bool>,
+    login: Option<Login>,
+    /// A question and the highlighted answer.
+    asking: Option<(String, usize)>,
+    /// The `?` box is open.
+    help: bool,
     picks: Vec<Pick>,
     inputs: Vec<String>,
     outs: Vec<String>,
+    /// Every device name (`devices::call_mic`).
+    names: Vec<String>,
     /// Outputs that may be worn, whatever their name (`devices::worn`).
     worn: Vec<String>,
     devices_at: Instant,
     /// Headphones last listened on.
     phones: Option<String>,
+    hearing: Option<Hearing>,
 }
 
 /// `micmic` in a terminal: the home screen. Leaves the background run as it is.
@@ -668,14 +924,19 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         row: 0,
         msg: String::new(),
         status: None,
-        login: crate::autostart::is_on().ok(),
+        login: None,
+        asking: None,
+        help: false,
         picks: Vec::new(),
         inputs: Vec::new(),
         outs: Vec::new(),
+        names: Vec::new(),
         worn: Vec::new(),
         devices_at: Instant::now(),
         phones: None,
+        hearing: None,
     };
+    let first_run = !store.config_path().exists();
     h.refresh_devices();
     h.load();
     if h.base.mics.is_empty() && h.msg.is_empty() {
@@ -687,9 +948,22 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         Ok(false) => {}
         Err(e) => h.msg = format!("Could not update the start-at-login item: {e}"),
     }
-    let guard = Guard;
-    enter()?;
-    let r = h.main();
+    let guard = if plain::on() {
+        println!("micmic {}, plain mode.", env!("CARGO_PKG_VERSION"));
+        None
+    } else {
+        let g = Guard;
+        enter()?;
+        Some(g)
+    };
+    let main = |h: &mut Home| {
+        if plain::on() { h.plain_main() } else { h.main() }
+    };
+    let r = if first_run {
+        h.setup().and_then(|()| main(&mut h))
+    } else {
+        main(&mut h)
+    };
     drop(guard);
     match service::status(store) {
         Some(s) => println!(
@@ -707,7 +981,50 @@ impl Home<'_> {
         let outs = outputs(self.host);
         self.worn = devices::worn(&outs);
         self.outs = outs.into_iter().map(|(n, _)| n).collect();
+        self.names = devices::names(self.host);
         self.devices_at = Instant::now();
+        self.login = crate::autostart::state().ok();
+    }
+
+    /// The step-by-step setup, then this screen with what came of it.
+    fn setup(&mut self) -> Res<()> {
+        self.hearing = None;
+        let r = wizard::run(self.host, self.store);
+        self.refresh_devices();
+        self.load();
+        self.msg = match r {
+            Ok(wizard::End::Done(m)) => m,
+            Ok(wizard::End::Left) => "Setup left. The Setup button (w) runs it again.".into(),
+            Err(e) => format!("Setup stopped: {e}"),
+        };
+        Ok(())
+    }
+
+    /// What `micmic check` says, until a key.
+    fn check(&mut self) -> Res<()> {
+        let items = crate::check::report(&crate::check::gather(self.host, self.store));
+        if plain::on() {
+            for i in &items {
+                println!("{}", i.line());
+            }
+            return Ok(());
+        }
+        let mut scroll = 0;
+        loop {
+            let mut p = check_page(&items, ui::inner(term_size().0));
+            p.scroll = scroll;
+            let (w, h) = term_size();
+            let max = ui::overflow(&p, w, h);
+            if max > 0 {
+                p.keys = "↑/↓ scroll  any other key back";
+            }
+            show_page(&p);
+            if let Some(k) = keys::wait_for(TICK)?
+                && !ui::scrolled(k, &mut scroll, max)
+            {
+                return Ok(());
+            }
+        }
     }
 
     /// Read config.json (and the doctor's ranking) into a fresh draft.
@@ -720,7 +1037,8 @@ impl Home<'_> {
                 Control::default()
             }
         };
-        if crate::settle_mics(&mut c, &self.inputs) {
+        // Not on a first run: config.json appears when something is chosen.
+        if crate::settle_mics(&mut c, &self.inputs) && self.store.config_path().exists() {
             let _ = self.store.save_control(&c);
         }
         self.base = c.clone();
@@ -742,65 +1060,124 @@ impl Home<'_> {
         if !self.dirty() && crate::mtime(self.store) != self.seen {
             self.load();
         }
+        self.follow_draft();
     }
 
-    fn screen(&self) -> Vec<Line> {
-        let (w, _) = term_size();
-        let mut v = status_lines(self.status.as_ref(), service::now(), w);
-        v.push(plain(""));
+    /// The path the draft would take, for while nothing runs.
+    fn idle(&self) -> Signal {
         let c = &self.draft;
+        let voice = match self.picks.iter().find(|p| p.id == c.profile) {
+            _ if !c.voice => "processing off".to_string(),
+            Some(p) => p.name.clone(),
+            None => "your settings".to_string(),
+        };
+        let out = if is_cable(&c.out) {
+            Some(c.out.clone())
+        } else {
+            auto_name(&self.outs)
+        };
+        Signal {
+            mic: c
+                .mics
+                .get(c.fixed)
+                .filter(|_| !c.auto && !c.blend)
+                .map_or_else(|| "your mic".into(), |m| m.name.clone()),
+            voice,
+            call: out.map_or_else(|| "virtual mic".into(), |n| devices::call_mic(&n, &self.names)),
+            flowing: false,
+        }
+    }
+
+    fn buttons(&self) -> Vec<Button> {
+        let raw = self.hearing.as_ref().map(|h| h.control.bypass);
+        actions(self.draft.muted, raw)
+    }
+
+    fn view(&self) -> HomeView {
+        let now = service::now();
+        let c = &self.draft;
+        let mut playing = now_playing(self.status.as_ref(), self.idle());
+        for m in c.mics.iter().filter(|m| m.voice) {
+            playing.notes.push(format!(
+                "{}'s own profile runs first (pick a profile to run only one)",
+                m.name
+            ));
+        }
         let values = [
             profile_text(self.store, c, &self.picks),
             mic_text(c, &self.inputs),
-            output_text(c, &self.outs),
-            match self.login {
-                Some(true) => "On".into(),
-                Some(false) => "Off".into(),
+            output_text(c, &self.outs, &self.names),
+            match &self.login {
+                Some(Login::On) if crate::autostart::caveat().is_some() => {
+                    "On, but may not start (Check says why)".into()
+                }
+                Some(Login::On) => "On".into(),
+                Some(Login::Off) => "Off".into(),
+                Some(Login::Broken(_)) => "On, but it will NOT start (Enter fixes it)".into(),
                 None => "Unknown".into(),
             },
         ];
-        for (i, (name, value)) in ROWS.iter().zip(&values).enumerate() {
-            let text = format!("{} {name:<10} {value}", if i == self.row { ">" } else { " " });
-            v.push(if i == self.row {
-                line(Style::Selected, format!("{text:<w$}", w = w.saturating_sub(1)))
+        if let Some(h) = &self.hearing {
+            let what = if h.control.bypass {
+                "the raw mic"
             } else {
-                plain(text)
-            });
-            if i == 0 {
-                for m in c.mics.iter().filter(|m| m.voice) {
-                    v.push(dim(format!(
-                        "             + {}'s own profile runs first (pick a profile to run only one)",
-                        m.name
-                    )));
-                }
+                "your profile"
+            };
+            playing
+                .notes
+                .insert(0, format!("\u{266a} You hear {what} on {}.", h.control.out));
+            if let Some((_, in_db, ..)) = meter(&h.shared) {
+                playing.level = Some(in_db);
             }
         }
-        v.extend(
-            wrap(ROW_HELP[self.row], w.saturating_sub(3), 2)
-                .into_iter()
-                .map(|l| dim(format!("  {l}"))),
-        );
-        v.push(plain(""));
-        v.extend(hints(HOME_KEYS, w.saturating_sub(1)).into_iter().map(dim));
-        if self.dirty() {
-            v.push(bold("Unsaved changes: s saves them, and callers get them."));
+        let mut about = ROW_HELP.get(self.row).copied().unwrap_or_default().to_string();
+        if self.row == 0
+            && c.voice
+            && let Some(p) = self.picks.iter().find(|p| p.id == c.profile)
+        {
+            about = p.description.clone();
         }
-        v.extend(
-            wrap(&self.msg, w.saturating_sub(1), MSG_LINES)
-                .into_iter()
-                .map(plain),
-        );
-        v
+        HomeView {
+            health: health(self.status.as_ref(), self.login.as_ref(), now),
+            signal: playing.signal,
+            level: playing.level,
+            sentence: playing.sentence,
+            notes: playing.notes,
+            rows: ROWS.into_iter().zip(values).collect(),
+            buttons: self.buttons(),
+            cur: self.row,
+            about,
+            keys: HOME_KEYS,
+            dirty: self.dirty(),
+            msg: self.msg.clone(),
+            ask: self.asking.as_ref().map(|(q, cur)| {
+                (
+                    q.clone(),
+                    vec![
+                        button("Save", Some('s')),
+                        button("Discard", Some('d')),
+                        button("Go back", None),
+                    ],
+                    *cur,
+                )
+            }),
+            help: self.help.then_some(HELP),
+        }
     }
 
     fn show(&self) {
-        draw(&self.screen());
+        let v = self.view();
+        draw_with(|f| ui::home(f, &v));
     }
 
     /// Show `msg` at once (before something slow).
     fn say_now(&mut self, msg: &str) {
         self.msg = msg.to_string();
-        self.show();
+        if plain::on() {
+            println!("{msg}");
+        } else {
+            self.show();
+        }
     }
 
     fn main(&mut self) -> Res<()> {
@@ -810,35 +1187,183 @@ impl Home<'_> {
             let Some(k) = keys::wait_for(TICK)? else {
                 continue;
             };
-            match k {
-                Key::Up => self.row = (self.row + ROWS.len() - 1) % ROWS.len(),
-                Key::Down => self.row = (self.row + 1) % ROWS.len(),
-                Key::Enter | Key::Right => self.change()?,
-                Key::Char('h') => self.hear()?,
-                Key::Char('t') => self.tune()?,
-                Key::Char('s') => {
-                    self.save();
-                }
-                Key::Char('x') => self.stop(),
-                Key::Char('q') | Key::Quit if self.leave()? => return Ok(()),
-                _ => {}
+            if std::mem::take(&mut self.help) {
+                continue;
+            }
+            let k = match k {
+                Key::Click(x, y) => match ui::hit(x, y) {
+                    Some(ui::Hit::Row(i)) => {
+                        self.row = i;
+                        Key::Enter
+                    }
+                    Some(ui::Hit::Button(i)) => {
+                        self.row = ROWS.len() + i;
+                        Key::Enter
+                    }
+                    _ => continue,
+                },
+                k => k,
+            };
+            // Enter on a button is the button's key.
+            let k = match k {
+                Key::Enter | Key::Space if self.row >= ROWS.len() => self
+                    .buttons()
+                    .get(self.row - ROWS.len())
+                    .and_then(|b| b.key)
+                    .map_or(k, Key::Char),
+                k => k,
+            };
+            if self.act(k)? {
+                return Ok(());
             }
         }
     }
 
-    /// Ask on the message line until s, d or Esc.
-    fn ask(&mut self, question: &str) -> Res<Answer> {
-        let keep = std::mem::replace(&mut self.msg, question.to_string());
+    /// Do what a key of the home screen asks for. True to close it.
+    fn act(&mut self, k: Key) -> Res<bool> {
+        match k {
+            Key::Char('?') => self.help = true,
+            Key::Char('c') => self.check()?,
+            Key::Char('w') => {
+                if self.settle_first("Set up with unsaved changes?")? {
+                    self.setup()?;
+                }
+            }
+            Key::Up | Key::Down | Key::Left => self.row = step(self.row, k, self.buttons().len()),
+            Key::Right if self.row >= ROWS.len() => self.row = step(self.row, k, self.buttons().len()),
+            Key::Enter | Key::Right => self.change()?,
+            Key::Char('m') => self.mute(),
+            Key::Char('h') => self.hear()?,
+            Key::Char('b') => self.raw()?,
+            Key::Char('t') => self.tune()?,
+            Key::Char('s') => {
+                self.save();
+            }
+            Key::Char('x') => self.stop(),
+            Key::Char('q') | Key::Quit => return self.leave(),
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    /// The home screen as lines and a numbered menu (`plain`): the settings, then
+    /// the actions, in the order of the buttons. Their letters work too.
+    fn plain_main(&mut self) -> Res<()> {
         loop {
             self.tick();
+            let v = self.view();
+            println!();
+            for l in plain_status(&v) {
+                println!("{l}");
+            }
+            let msg = std::mem::take(&mut self.msg);
+            if !msg.is_empty() {
+                println!("{msg}");
+            }
+            let items = plain_menu(&v);
+            for (i, (label, _)) in items.iter().enumerate() {
+                println!("{}. {label}", i + 1);
+            }
+            println!("0. Quit");
+            let Some(line) = plain::read("Type a number, then Enter (Enter alone: read the status again)")
+            else {
+                return Ok(());
+            };
+            let k = match plain::parse(&line, items.len()) {
+                plain::Typed::Nth(i) => items[i].1,
+                plain::Typed::Back => Key::Quit,
+                plain::Typed::Enter => continue,
+                plain::Typed::Other => match line.chars().next() {
+                    Some(c) if line.len() == 1 && (ACTIONS.contains(&c) || c == 'b') && c != '?' => {
+                        Key::Char(c)
+                    }
+                    _ => {
+                        println!("Not in the list.");
+                        continue;
+                    }
+                },
+            };
+            // A setting is picked by putting the highlight on its row.
+            let k = match k {
+                Key::Char(n @ '1'..='4') => {
+                    self.row = n as usize - '1' as usize;
+                    Key::Enter
+                }
+                k => k,
+            };
+            if self.act(k)? {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Ask with buttons until one is chosen (arrows and Enter, or s, d, Esc).
+    fn ask(&mut self, question: &str) -> Res<Answer> {
+        if plain::on() {
+            println!("{question}");
+            let items = ["Save", "Discard the changes"].map(String::from);
+            return Ok(match plain::menu(&items, "Go back", None) {
+                Some(0) => Answer::Save,
+                Some(_) => Answer::Discard,
+                None => Answer::Back,
+            });
+        }
+        let mut cur = 0;
+        loop {
+            self.tick();
+            self.asking = Some((question.to_string(), cur));
             self.show();
-            if let Some(k) = keys::wait_for(TICK)?
-                && let Some(a) = answer(k)
-            {
-                self.msg = keep;
+            let Some(k) = keys::wait_for(TICK)? else {
+                continue;
+            };
+            let k = ui::click(k, &mut cur);
+            let a = match k {
+                Key::Left | Key::Up => {
+                    cur = cli::ring(Some(cur), 3, -1);
+                    None
+                }
+                Key::Right | Key::Down => {
+                    cur = cli::ring(Some(cur), 3, 1);
+                    None
+                }
+                Key::Enter | Key::Space => Some(match cur {
+                    0 => Answer::Save,
+                    1 => Answer::Discard,
+                    _ => Answer::Back,
+                }),
+                k => answer(k),
+            };
+            if let Some(a) = a {
+                self.asking = None;
                 return Ok(a);
             }
         }
+    }
+
+    /// Mute or unmute callers at once: saved by itself, whatever the draft holds.
+    fn mute(&mut self) {
+        let on = !self.draft.muted;
+        let saved = if self.store.config_path().exists() {
+            self.store.read_control()
+        } else {
+            Ok(self.base.clone())
+        };
+        let saved = saved.and_then(|mut c| {
+            c.muted = on;
+            self.store.save_control(&c)
+        });
+        self.msg = match saved {
+            Ok(()) => {
+                (self.base.muted, self.draft.muted) = (on, on);
+                self.seen = crate::mtime(self.store);
+                if on {
+                    "Muted: callers hear silence until you unmute.".into()
+                } else {
+                    "Unmuted: callers hear you again.".into()
+                }
+            }
+            Err(e) => format!("Not changed: {e}"),
+        };
     }
 
     /// True when the home screen may close.
@@ -846,7 +1371,7 @@ impl Home<'_> {
         if !self.dirty() {
             return Ok(true);
         }
-        match self.ask("Save first?  s save and apply   d discard   Esc back")? {
+        match self.ask("Save first? Your changes are not saved yet.")? {
             // Not saved: stay, so the reason can be read.
             Answer::Save => Ok(self.save()),
             Answer::Discard => Ok(true),
@@ -855,38 +1380,28 @@ impl Home<'_> {
     }
 
     /// A list to choose from; `None` on Esc.
-    fn pick(&mut self, title: &str, items: &[Item], cur: usize) -> Res<Option<usize>> {
+    fn pick(&mut self, title: &str, about: &str, items: &[Item], cur: usize) -> Res<Option<usize>> {
         let mut cur = cur.min(items.len().saturating_sub(1));
+        if plain::on() {
+            println!("\n{title}");
+            // The note on the `*` mark is left out: each entry says it in words.
+            if !about.is_empty() && !about.starts_with('*') {
+                println!("{about}");
+            }
+            let lines: Vec<String> = items.iter().map(|i| plain_item(&i.label, &i.detail)).collect();
+            return Ok(plain::menu(&lines, "Keep it as it is", None));
+        }
+        let list: Vec<(String, String)> = items
+            .iter()
+            .map(|i| (i.label.clone(), i.detail.clone()))
+            .collect();
         loop {
             self.tick();
-            let (w, h) = term_size();
-            let mut v = status_lines(self.status.as_ref(), service::now(), w);
-            v.push(plain(""));
-            v.push(bold(title));
-            // Room left for the list: the lines above, and detail, keys below.
-            let rows = h.saturating_sub(v.len() + 4).max(3);
-            for i in window(cur, items.len(), rows) {
-                let text = format!("{} {}", if i == cur { ">" } else { " " }, items[i].label);
-                v.push(if i == cur {
-                    line(Style::Selected, format!("{text:<w$}", w = w.saturating_sub(1)))
-                } else {
-                    plain(text)
-                });
-            }
-            v.push(plain(""));
-            if let Some(it) = items.get(cur) {
-                v.extend(
-                    wrap(&it.detail, w.saturating_sub(3), 1)
-                        .into_iter()
-                        .map(|l| dim(format!("  {l}"))),
-                );
-            }
-            v.push(dim("↑/↓ move   Enter choose   Esc back"));
-            draw(&v);
+            show_page(&pick_page(title, about, &list, cur, ui::inner(term_size().0)));
             let Some(k) = keys::wait_for(TICK)? else {
                 continue;
             };
-            match k {
+            match ui::click(k, &mut cur) {
                 Key::Up | Key::Left => cur = cli::ring(Some(cur), items.len(), -1),
                 Key::Down | Key::Right => cur = cli::ring(Some(cur), items.len(), 1),
                 Key::Enter | Key::Space if !items.is_empty() => return Ok(Some(cur)),
@@ -966,7 +1481,8 @@ impl Home<'_> {
             .profile_index()
             .unwrap_or(if self.draft.voice { 0 } else { items.len() - 1 });
         if let Some(i) = self.pick(
-            "Profile: what callers hear   (* fits your voice, from t tune)",
+            "Profile: what callers hear",
+            "* fits your voice (Tune my voice marks them).",
             &items,
             cur,
         )? {
@@ -994,7 +1510,7 @@ impl Home<'_> {
                 .and_then(|m| self.inputs.iter().position(|n| *n == m.name))
                 .map_or(0, |i| i + 1)
         };
-        let Some(i) = self.pick("Mic: which one micmic reads", &items, cur)? else {
+        let Some(i) = self.pick("Mic: which one micmic reads", "", &items, cur)? else {
             return Ok(());
         };
         let mic = i.checked_sub(1).map(|k| self.inputs[k].clone());
@@ -1016,19 +1532,27 @@ impl Home<'_> {
         let mut items = vec![Item {
             label: format!(
                 "Automatic: {}",
-                auto.as_deref().unwrap_or("MicMic (made when micmic starts)")
+                auto.as_deref().map_or_else(
+                    || "MicMic (made when micmic starts)".into(),
+                    |n| devices::call_mic(n, &self.names)
+                )
             ),
             detail: "MicMic if you have it, else the first virtual cable.".into(),
         }];
-        items.extend(cables.iter().map(|n| Item {
-            label: n.clone(),
-            detail: format!("Call apps pick \"{}\" as their microphone.", service::call_mic(n)),
+        items.extend(cables.iter().map(|n| {
+            let call = devices::call_mic(n, &self.names);
+            Item {
+                detail: format!("Call apps pick \"{call}\" as their microphone."),
+                label: call,
+            }
         }));
         let cur = cables
             .iter()
-            .position(|n| *n == self.draft.out)
+            .position(|n| {
+                devices::call_mic(n, &self.names) == devices::call_mic(&self.draft.out, &self.names)
+            })
             .map_or(0, |i| i + 1);
-        let Some(i) = self.pick("Output: the virtual mic callers get", &items, cur)? else {
+        let Some(i) = self.pick("Output: the virtual mic callers get", "", &items, cur)? else {
             return Ok(());
         };
         self.draft.out = i.checked_sub(1).map(|k| cables[k].clone()).unwrap_or_default();
@@ -1037,15 +1561,13 @@ impl Home<'_> {
         } else {
             self.draft.out.clone()
         };
-        self.msg = format!(
-            "Output: {to}. In call apps pick the microphone \"{}\".",
-            service::call_mic(&to)
-        );
+        let call = devices::call_mic(&to, &self.names);
+        self.msg = format!("Output: {call}. In call apps pick the microphone \"{call}\".");
         Ok(())
     }
 
     fn toggle_login(&mut self) {
-        let on = !self.login.unwrap_or(false);
+        let on = self.login != Some(Login::On);
         self.say_now(if on {
             "Turning start at login on…"
         } else {
@@ -1060,7 +1582,7 @@ impl Home<'_> {
                         Err(e) => format!("Start at login: on. It did not start now: {e}"),
                     };
                     if self.dirty() {
-                        m += " Your unsaved changes are not in it yet: s saves them.";
+                        m += " Your unsaved changes are not in it yet: Save & run saves them.";
                     }
                     if cfg!(target_os = "macos") {
                         m += " If callers hear nothing, allow the mic in System Settings > Privacy & Security > Microphone.";
@@ -1071,20 +1593,24 @@ impl Home<'_> {
             }
         } else {
             match crate::autostart::turn_off(store) {
-                Ok(true) => "Start at login: off. micmic keeps running for now; x stops it.".into(),
+                Ok(true) => "Start at login: off. micmic keeps running for now; Stop ends it.".into(),
                 Ok(false) => "Start at login: off.".into(),
                 Err(e) => format!("Could not turn start at login off: {e}"),
             }
         };
-        self.login = crate::autostart::is_on().ok();
+        self.login = crate::autostart::state().ok();
     }
 
     /// Write the draft, then make sure the background micmic runs with it. False when
     /// nothing could be saved (the message says why).
     fn save(&mut self) -> bool {
-        let saved = self
-            .store
-            .read_control()
+        // Without a config.json yet, what the draft started from is what there is.
+        let disk = if self.store.config_path().exists() {
+            self.store.read_control()
+        } else {
+            Ok(self.base.clone())
+        };
+        let saved = disk
             .map(|disk| merge(&disk, &self.base, &self.draft))
             .and_then(|m| self.store.save_control(&m).map(|()| m));
         let merged = match saved {
@@ -1105,13 +1631,12 @@ impl Home<'_> {
                     && applied(&s, &self.draft)
                 {
                     self.status = Some(s);
-                    self.msg = "Saved. The running micmic uses it now: see Callers hear above.".into();
+                    self.msg = "Saved. The running micmic uses it now.".into();
                     return true;
                 }
                 std::thread::sleep(Duration::from_millis(100));
             }
-            self.msg =
-                "Saved. The running micmic has not shown the change yet; watch Callers hear above.".into();
+            self.msg = "Saved. The running micmic has not shown the change yet; watch the top.".into();
         } else {
             self.say_now("Saved. Starting micmic in the background…");
             self.msg = match service::start(self.store) {
@@ -1134,8 +1659,8 @@ impl Home<'_> {
         self.say_now("Stopping…");
         self.msg = match service::stop(self.store) {
             Ok(true) => {
-                let mut m = "Stopped: callers get nothing from micmic now. s starts it again.".to_string();
-                if self.login == Some(true) {
+                let mut m = "Stopped: callers get nothing from micmic now. Save & run starts it.".to_string();
+                if self.login == Some(Login::On) {
                     m += " It also starts at your next login.";
                 }
                 m
@@ -1145,18 +1670,31 @@ impl Home<'_> {
         };
     }
 
+    /// Before something that reads config.json: save or drop the draft. False: don't.
+    fn settle_first(&mut self, question: &str) -> Res<bool> {
+        if !self.dirty() {
+            return Ok(true);
+        }
+        Ok(match self.ask(question)? {
+            Answer::Save => self.save(),
+            Answer::Discard => {
+                self.draft = self.base.clone();
+                true
+            }
+            Answer::Back => false,
+        })
+    }
+
     /// The doctor for the mixed mic, on the normal screen, then back here.
     fn tune(&mut self) -> Res<()> {
-        if self.dirty() {
-            match self.ask("Tune with unsaved changes?  s save them first   d discard them   Esc back")? {
-                Answer::Save if !self.save() => return Ok(()),
-                Answer::Save => {}
-                Answer::Discard => self.draft = self.base.clone(),
-                Answer::Back => return Ok(()),
-            }
+        if !self.settle_first("Tune with unsaved changes?")? {
+            return Ok(());
         }
         let before = self.store.load_control();
-        restore();
+        self.hearing = None;
+        if !plain::on() {
+            restore();
+        }
         println!();
         // "mix": the mixed mic, what callers hear; no question which mic.
         let r = crate::doctor::run(
@@ -1170,13 +1708,15 @@ impl Home<'_> {
         if let Err(e) = &r {
             println!("\n{e}");
         }
-        println!("\nPress any key to go back to micmic.");
-        let _ = keys::wait();
-        enter()?;
+        if !plain::on() {
+            println!("\nPress any key to go back to micmic.");
+            let _ = keys::wait();
+            enter()?;
+        }
         self.refresh_devices();
         self.load();
         self.msg = match r {
-            Err(e) => format!("The doctor stopped: {e}"),
+            Err(e) => format!("Tuning stopped: {e}"),
             Ok(()) if !same(&before, &self.base) => {
                 "Tuned and saved. A running micmic uses it now; * marks the profiles that fit you.".into()
             }
@@ -1188,172 +1728,152 @@ impl Home<'_> {
         Ok(())
     }
 
-    /// Pick headphones, then hear the draft on them.
+    /// The "Hear myself" switch: play the draft to headphones, or stop.
     fn hear(&mut self) -> Res<()> {
+        if self.hearing.take().is_some() {
+            self.msg = "You no longer hear yourself.".into();
+            return Ok(());
+        }
         self.refresh_devices();
         let phones = devices::headphones(&self.outs, &self.worn);
         if phones.is_empty() {
-            self.msg = "No headphones found. Plug some in, then press h. (Not speakers: they feed back into the mic.)".into();
+            self.msg = "No headphones found. Plug some in, then choose Hear myself. (Not speakers: they feed back into the mic.)".into();
             return Ok(());
         }
-        let items: Vec<Item> = phones
-            .iter()
-            .map(|n| Item {
-                label: n.clone(),
-                detail: "Headphones only: speakers feed back into the mic.".into(),
-            })
-            .collect();
         let cur = self
             .phones
             .as_ref()
             .and_then(|p| phones.iter().position(|n| n == p))
             .unwrap_or(0);
-        let Some(i) = self.pick(
-            "Hear it on which headphones?   (headphones only, speakers feed back)",
-            &items,
-            cur,
-        )?
-        else {
-            return Ok(());
+        let default = devices::default_output(self.host).and_then(|d| phones.iter().position(|n| *n == d));
+        let i = if let Some(i) = default {
+            i
+        } else if phones.len() == 1 {
+            0
+        } else {
+            let items: Vec<Item> = phones
+                .iter()
+                .map(|n| Item {
+                    label: n.clone(),
+                    detail: "Headphones only: speakers feed back into the mic.".into(),
+                })
+                .collect();
+            let Some(i) = self.pick(
+                "Hear it on which headphones?",
+                "Headphones only: speakers feed back into the mic.",
+                &items,
+                cur,
+            )?
+            else {
+                return Ok(());
+            };
+            i
         };
         self.phones = Some(phones[i].clone());
-        self.preview(&phones[i])
+        self.start_hearing(&phones[i], false);
+        Ok(())
     }
 
-    /// Play the draft to `phones` in this process until Esc.
-    fn preview(&mut self, phones: &str) -> Res<()> {
-        let mut bypass = false;
-        let mut note = String::new();
-        'open: loop {
-            let c = preview_control(&self.draft, phones, bypass);
-            let (chosen, missing) = crate::mic_devs(self.host, &c);
-            if chosen.is_empty() {
-                self.msg = "None of the chosen mics is connected.".into();
-                return Ok(());
+    /// Switch between the raw mic and the profile, turning the listening on first.
+    fn raw(&mut self) -> Res<()> {
+        let bypass = match &self.hearing {
+            Some(h) => !h.control.bypass,
+            None => {
+                self.hear()?;
+                true
             }
-            if !missing.is_empty() {
-                note = format!("Not connected: {}.", missing.join(", "));
-            }
-            let outs = outputs(self.host);
-            let Some((_, dev)) = outs.iter().find(|(n, _)| n == phones) else {
-                self.msg = format!("{phones} is not connected.");
-                return Ok(());
+        };
+        if let Some(h) = &mut self.hearing {
+            h.control.bypass = bypass;
+            h.shared.set_control(h.control.clone());
+            self.msg = if bypass {
+                "You hear the raw mic. Callers are not affected.".into()
+            } else {
+                "You hear your profile. Callers are not affected.".into()
             };
-            let shared = Shared::new(c, true);
-            let run = match engine::start(&shared, chosen, dev.clone()) {
-                Ok(r) => r,
-                Err(e) => {
-                    self.msg = format!("Could not play to {phones}: {e}");
-                    return Ok(());
-                }
-            };
-            loop {
-                self.status = service::status(self.store);
-                draw(&self.preview_screen(&shared, phones, bypass, &note));
-                if shared.stream_failed.load(Ordering::Relaxed) {
-                    note = "A device stopped; opening again.".into();
-                    drop(run);
-                    std::thread::sleep(Duration::from_millis(500));
-                    continue 'open;
-                }
-                let Some(k) = keys::wait_for(TICK)? else {
-                    continue;
-                };
-                let names = mic_names(&self.draft);
-                match k {
-                    Key::Quit | Key::Char('q') => {
-                        drop(run);
-                        self.msg = if self.dirty() {
-                            "Back. s saves what you picked; callers get it then.".into()
-                        } else {
-                            "Back from listening.".into()
-                        };
-                        return Ok(());
-                    }
-                    Key::Left | Key::Right | Key::Up | Key::Down | Key::Char('n' | 'p') => {
-                        let step = if matches!(k, Key::Left | Key::Up | Key::Char('p')) {
-                            -1
-                        } else {
-                            1
-                        };
-                        let i = cli::ring(self.profile_index(), self.picks.len(), step);
-                        if self.choose_profile(i).is_some() {
-                            bypass = false;
-                        }
-                        note = std::mem::take(&mut self.msg);
-                    }
-                    Key::Space | Key::Enter | Key::Char('b') => {
-                        bypass = !bypass;
-                        note = if bypass {
-                            "Raw mic: no processing, to compare. Space turns the profile back on.".into()
-                        } else {
-                            "Profile on.".into()
-                        };
-                    }
-                    Key::Char('i') => {
-                        let next = next_mic(&self.draft, &self.inputs);
-                        note = match put_mic(&mut self.draft, next.as_deref()) {
-                            Ok(()) => {
-                                format!("Mic: {}.", next.as_deref().unwrap_or("automatic, the clearest"))
-                            }
-                            Err(e) => e,
-                        };
-                    }
-                    _ => continue,
-                }
-                if mic_names(&self.draft) != names {
-                    drop(run);
-                    continue 'open;
-                }
-                shared.set_control(preview_control(&self.draft, phones, bypass));
-            }
         }
+        Ok(())
     }
 
-    fn preview_screen(&self, shared: &Shared, phones: &str, bypass: bool, note: &str) -> Vec<Line> {
-        let (w, _) = term_size();
-        let c = &self.draft;
-        let (mic, in_db, _, out_db) = meter(shared).unwrap_or_default();
-        let mut v = vec![
-            bold(spread("micmic", &format!("Listening on {phones}"), w)),
-            plain(""),
-            plain(format!(
-                "  Profile   ← {} →",
-                profile_text(self.store, c, &self.picks)
-            )),
-            plain(format!(
-                "  Sound     {}",
-                if bypass {
-                    "RAW MIC: no processing   (Space: the profile)"
+    fn start_hearing(&mut self, phones: &str, bypass: bool) {
+        let control = preview_control(&self.draft, phones, bypass);
+        match Hearing::open(self.host, control) {
+            Ok((h, missing)) => {
+                self.msg = if missing.is_empty() {
+                    format!("You hear yourself on {phones}. Callers are not affected.")
                 } else {
-                    "the profile   (Space: the raw mic, to compare)"
-                }
-            )),
-            plain(format!("  Mic       {}   now {mic}", mic_text(c, &self.inputs))),
-            plain(format!(
-                "  Levels    in {}   you hear {}",
-                level(in_db),
-                level(out_db)
-            )),
-            plain(""),
-        ];
-        let only_you =
-            "Only you hear this. Callers keep getting what is saved (and running) until you press s.";
-        v.splice(1..1, wrap(only_you, w.saturating_sub(1), 3).into_iter().map(dim));
-        v.extend(
-            hints(
-                "←/→ profile  Space raw mic / profile  i next mic  Esc back (keeps your picks)",
-                w.saturating_sub(1),
-            )
-            .into_iter()
-            .map(dim),
-        );
-        if self.dirty() {
-            v.push(bold("Unsaved changes: s on the home screen saves them."));
+                    format!("Not connected: {}.", missing.join(", "))
+                };
+                self.hearing = Some(h);
+            }
+            Err(e) => self.msg = e,
         }
-        v.extend(wrap(note, w.saturating_sub(1), MSG_LINES).into_iter().map(plain));
-        v
     }
+
+    /// Keep what is heard the same as the draft.
+    fn follow_draft(&mut self) {
+        let Some(h) = &mut self.hearing else { return };
+        if h.shared.stream_failed.load(Ordering::Relaxed) {
+            self.hearing = None;
+            self.msg = "A device stopped, so you no longer hear yourself.".into();
+            return;
+        }
+        let (phones, bypass) = (h.control.out.clone(), h.control.bypass);
+        let next = preview_control(&self.draft, &phones, bypass);
+        if mic_names(&next) != mic_names(&h.control) {
+            self.hearing = None;
+            self.start_hearing(&phones, bypass);
+        } else if !same(&next, &h.control) {
+            h.shared.set_control(next.clone());
+            h.control = next;
+        }
+    }
+}
+
+/// What "Hear myself" runs; dropping it stops the sound.
+struct Hearing {
+    _run: engine::Running,
+    shared: std::sync::Arc<Shared>,
+    control: Control,
+}
+
+impl Hearing {
+    /// Play `control` to its output, which must be headphones; also the chosen mics
+    /// that are not connected.
+    fn open(host: &cpal::Host, control: Control) -> Result<(Hearing, Vec<String>), String> {
+        let phones = control.out.clone();
+        let (chosen, missing) = crate::mic_devs(host, &control);
+        if chosen.is_empty() {
+            return Err("None of the chosen mics is connected.".into());
+        }
+        let outs = outputs(host);
+        let Some((_, dev)) = outs.iter().find(|(n, _)| *n == phones) else {
+            return Err(format!("{phones} is not connected."));
+        };
+        let shared = Shared::new(control.clone(), true);
+        let run = engine::start(&shared, chosen, dev.clone())
+            .map_err(|e| format!("Could not play to {phones}: {e}"))?;
+        let h = Hearing {
+            _run: run,
+            shared,
+            control,
+        };
+        Ok((h, missing))
+    }
+}
+
+/// The run panel's "Hear myself": on the system output (if headphones), next to what
+/// callers get. It asks nothing: the panel has no picker.
+fn hear_run(host: &cpal::Host, control: &Control) -> Result<Hearing, String> {
+    let found = outputs(host);
+    let outs: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
+    let phones = devices::headphones(&outs, &devices::worn(&found));
+    let default = devices::default_output(host).filter(|d| phones.contains(d));
+    let Some(phones) = default.as_ref().or(phones.first()) else {
+        return Err("No headphones found (speakers would feed back).".into());
+    };
+    let control = preview_control(control, phones, control.bypass);
+    Ok(Hearing::open(host, control)?.0)
 }
 
 /// The mic in use, its level and distance above its noise, and the output level.
@@ -1370,7 +1890,21 @@ fn meter(shared: &Shared) -> Option<(String, f32, f32, f32)> {
 
 // --- The `micmic run` panel ---
 
-const RUN_KEYS: &str = "n/p profile  1-9 pick  0 as at start  Enter bypass  i mic  o output  l list  q quit";
+const RUN_KEYS: &str = "←/→ button  Enter press  ↑/↓ profile  1-9 pick  0 as at start  q quit";
+
+/// The buttons of the run panel; Enter on one is its key.
+const RUN_ACTIONS: [(&str, char); 8] = [
+    ("Prev", 'p'),
+    ("Next", 'n'),
+    ("Raw mic", 'b'),
+    ("Hear myself", 'h'),
+    ("Next mic", 'i'),
+    ("Output", 'o'),
+    ("List", 'l'),
+    ("Stop", 'q'),
+];
+/// Highlighted at start, so Enter switches processing off and on.
+const RUN_FIRST: usize = 2;
 
 /// The `micmic run` window in a terminal: keys (`cli::RunKeys`) and a panel redrawn
 /// in place. The supervisor's messages land on its message line (`keys::say`).
@@ -1380,14 +1914,39 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
         return;
     };
     if enter().is_err() {
+        restore();
         return;
     }
     if let Ok(mut m) = PANEL_MSG.lock() {
         *m = Some(String::new());
     }
     let mut list = false;
+    let mut at = RUN_FIRST;
+    let host = devices::host();
+    let mut hearing: Option<Hearing> = None;
     loop {
-        draw(&run_screen(&k, &live, &shared, list, &notice));
+        // What you hear follows what runs: the profile, raw mic, the mics.
+        if let Some(h) = &mut hearing {
+            let next = preview_control(&shared.control(), &h.control.out, shared.control().bypass);
+            if h.shared.stream_failed.load(Ordering::Relaxed) {
+                hearing = None;
+                panel_say("A device stopped, so you no longer hear yourself.");
+            } else if mic_names(&next) != mic_names(&h.control) {
+                hearing = None;
+                match hear_run(&host, &shared.control()) {
+                    Ok(h) => hearing = Some(h),
+                    Err(e) => {
+                        panel_say(&e);
+                    }
+                }
+            } else if !same(&next, &h.control) {
+                h.shared.set_control(next.clone());
+                h.control = next;
+            }
+        }
+        let mut now = run_now(&k, &live, &shared, list, &notice);
+        now.hearing = hearing.as_ref().map(|h| h.control.out.clone());
+        show_page(&run_page(&now, at, ui::inner(term_size().0)));
         let key = match keys::wait_for(TICK) {
             Ok(Some(key)) => key,
             Ok(None) => continue,
@@ -1397,6 +1956,44 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
             }
         };
         notice.clear();
+        let key = match key {
+            Key::Click(x, y) => match ui::hit(x, y) {
+                Some(ui::Hit::Button(i)) => {
+                    at = i;
+                    Key::Char(RUN_ACTIONS[i].1)
+                }
+                Some(ui::Hit::Choice(i @ 0..=9)) => Key::Char(char::from(b'0' + i as u8)),
+                _ => continue,
+            },
+            k => k,
+        };
+        let key = match key {
+            Key::Left | Key::Right => {
+                at = cli::ring(Some(at), RUN_ACTIONS.len(), if key == Key::Left { -1 } else { 1 });
+                continue;
+            }
+            Key::Enter => Key::Char(RUN_ACTIONS[at].1),
+            key => key,
+        };
+        if key == Key::Char('h') {
+            if hearing.take().is_some() {
+                panel_say("You no longer hear yourself.");
+            } else {
+                match hear_run(&host, &shared.control()) {
+                    Ok(h) => {
+                        panel_say(&format!(
+                            "You hear yourself on {}. Raw mic (b) changes callers too.",
+                            h.control.out
+                        ));
+                        hearing = Some(h);
+                    }
+                    Err(e) => {
+                        panel_say(&e);
+                    }
+                }
+            }
+            continue;
+        }
         match k.handle(key) {
             Act::Quit => {
                 service::quit(&store);
@@ -1443,119 +2040,187 @@ pub fn feed(out: &str, monitor: bool, held: bool) -> Feed {
 /// The panel's top right, and the word for who hears it.
 pub fn feed_words(f: Feed) -> (&'static str, &'static str) {
     match f {
-        Feed::Callers => ("● Feeding the virtual mic   (q stops)", "Callers hear"),
-        Feed::Held => ("○ Not feeding: another micmic does", "This run    "),
-        Feed::Headphones => ("Listening on headphones: callers get nothing", "You hear    "),
-        Feed::Device => ("○ Not a virtual mic: callers get nothing", "You hear    "),
+        Feed::Callers => ("● Feeding the virtual mic", "Callers hear"),
+        Feed::Held => ("○ Not feeding: another micmic does", "This run"),
+        Feed::Headphones => ("Listening on headphones: callers get nothing", "You hear"),
+        Feed::Device => ("○ Not a virtual mic: callers get nothing", "You hear"),
     }
 }
 
-fn run_screen(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice: &str) -> Vec<Line> {
-    const IN: &str = "              ";
-    let (w, h) = term_size();
+/// What the run panel shows.
+pub struct RunNow {
+    pub feed: Feed,
+    pub waiting: String,
+    /// The microphone to pick in the call app.
+    pub call: String,
+    /// The profile's name, or what there is instead of one.
+    pub profile: String,
+    pub fits: bool,
+    pub layer: String,
+    pub bypass: bool,
+    pub muted: bool,
+    pub output: String,
+    /// The mic in use, its level, how far above the noise, the output level.
+    pub meter: Option<(String, f32, f32, f32)>,
+    /// "automatic", "all mixed" or nothing (one fixed mic).
+    pub mode: &'static str,
+    /// The profile list, when open, and its highlighted line.
+    pub list: Option<(Vec<String>, usize)>,
+    pub notice: String,
+    pub msg: String,
+    /// The headphones you hear yourself on.
+    pub hearing: Option<String>,
+}
+
+fn run_now(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice: &str) -> RunNow {
     let c = shared.control();
-    let monitor = live.monitor();
-    let (output, waiting) = live.device();
-    let f = feed(&c.out, monitor.is_some(), live.held.load(Ordering::Relaxed));
-    let (top, who) = feed_words(f);
+    let (output, waiting, call) = live.device();
     let (id, on) = k.now(&c);
     let pick = k.list.iter().find(|p| p.id == id);
-    let profile = if !on {
-        "none (the mic as it is)".to_string()
-    } else if id.is_empty() {
-        "your own settings".to_string()
-    } else {
-        pick.map_or(id.clone(), |p| p.name.clone())
-    };
-    let fits = if pick.is_some_and(|p| p.fits) { " *" } else { "" };
-    let mut v = vec![bold(spread("micmic run", top, w)), plain("")];
-    let m = meter(shared);
-    match &m {
-        _ if f == Feed::Held => {
-            v.push(plain(format!("{who}  sends nothing.")));
-            v.extend(
-                wrap(&waiting, w.saturating_sub(IN.len() + 1), 2)
-                    .into_iter()
-                    .map(|l| dim(format!("{IN}{l}"))),
-            );
-        }
-        _ if !waiting.is_empty() => v.push(plain(format!(
-            "{who}  nothing yet: waiting for devices ({waiting})."
-        ))),
-        None => v.push(plain(format!("{who}  starting…"))),
-        Some((mic, in_db, _, _)) => {
-            let p = if c.bypass { "raw mic (bypass)" } else { &profile };
-            let from = format!("{who}  {mic}  {}", level(*in_db));
-            let to = format!("->  {p}  ->  {output}");
-            if from.chars().count() + 2 + to.chars().count() < w {
-                v.push(plain(format!("{from}  {to}")));
-            } else {
-                v.push(plain(from));
-                v.push(plain(format!("{IN}{to}")));
-            }
-            let note = if f == Feed::Headphones {
-                "For this run only, to hear yourself: callers do not get this. o goes back to the virtual mic.".to_string()
-            } else if f == Feed::Device {
-                "Not a virtual mic: callers get nothing. o picks headphones or the virtual mic; `micmic run --out auto` sends to it.".to_string()
-            } else if c.muted {
-                "MUTED: callers hear silence (`micmic unmute`).".to_string()
-            } else {
-                format!(
-                    "In Teams, Zoom or Discord pick the microphone \"{}\".",
-                    service::call_mic(&output)
-                )
-            };
-            v.extend(indented(&note, w));
-        }
-    }
-    v.push(plain(""));
-    v.push(plain(format!(
-        "  Profile   {profile}{fits}   on {}",
-        k.layer_label()
-    )));
-    let in_use = m.as_ref().map_or("", |m| m.0.as_str());
-    v.push(plain(format!(
-        "  Mic       {}",
-        if c.blend {
-            "overlay of your mics".to_string()
-        } else if c.auto {
-            format!("automatic, {in_use} in use")
+    RunNow {
+        feed: feed(
+            &c.out,
+            live.monitor().is_some(),
+            live.held.load(Ordering::Relaxed),
+        ),
+        waiting,
+        call,
+        profile: if !on {
+            "none (the mic as it is)".to_string()
+        } else if id.is_empty() {
+            "your own settings".to_string()
         } else {
-            in_use.to_string()
+            pick.map_or(id.clone(), |p| p.name.clone())
+        },
+        fits: pick.is_some_and(|p| p.fits),
+        layer: k.layer_label().to_string(),
+        bypass: c.bypass,
+        muted: c.muted,
+        output,
+        meter: meter(shared),
+        mode: if c.blend {
+            "all mixed"
+        } else if c.auto {
+            "automatic"
+        } else {
+            ""
+        },
+        list: list.then(|| {
+            let cur = k.list.iter().position(|p| p.id == id).map_or(0, |i| i + 1);
+            (k.list_lines(&c), cur)
+        }),
+        notice: notice.to_string(),
+        msg: panel_msg(),
+        hearing: None,
+    }
+}
+
+/// The `micmic run` window. `at`: the highlighted button.
+pub fn run_page(n: &RunNow, at: usize, w: usize) -> Page {
+    let (top, who) = feed_words(n.feed);
+    let mut body = Vec::new();
+    let text = |l: Line| Part::Text(l);
+    match &n.meter {
+        _ if n.feed == Feed::Held => {
+            body.push(text(bold(format!("{who} sends nothing."))));
+            body.push(text(dim(n.waiting.clone())));
         }
-    )));
-    v.push(plain(format!("  Output    {output}")));
-    if let Some((_, in_db, snr, out_db)) = &m {
-        v.push(plain(format!(
-            "  Levels    in {}  ({snr:.0} dB above noise)   out {}",
-            level(*in_db),
-            level(*out_db)
+        _ if !n.waiting.is_empty() => body.push(text(bold(format!(
+            "{who} nothing yet: waiting for devices ({}).",
+            n.waiting
+        )))),
+        None => body.push(text(bold(format!("{who} nothing yet: starting…")))),
+        Some((mic, in_db, snr, out_db)) => {
+            let call = &n.call;
+            body.push(Part::Path(Signal {
+                mic: mic.clone(),
+                voice: if n.bypass {
+                    "processing off".into()
+                } else {
+                    n.profile.clone()
+                },
+                call: if n.feed == Feed::Callers {
+                    call.clone()
+                } else {
+                    n.output.clone()
+                },
+                flowing: !n.muted,
+            }));
+            let note = match n.feed {
+                Feed::Headphones => "For this run only, to hear yourself: callers do not get this. Output goes back to the virtual mic.".to_string(),
+                Feed::Device => "Not a virtual mic: callers get nothing. Output picks headphones or the virtual mic; `micmic run --out auto` sends to it.".to_string(),
+                _ if n.muted => "Callers hear silence: you are muted (`micmic unmute`).".to_string(),
+                _ => format!("Callers hear you. In your call app pick the microphone \"{call}\"."),
+            };
+            body.extend(wrap(&note, w, 4).into_iter().map(|l| text(plain(l))));
+            body.push(text(plain("")));
+            body.push(Part::Meter("Your mic".into(), *in_db));
+            body.push(Part::Meter("Going out".into(), *out_db));
+            body.push(text(dim(format!(
+                "Your voice is {snr:.0} dB above the room noise."
+            ))));
+            body.push(text(plain("")));
+            let fits = if n.fits { " *" } else { "" };
+            body.push(text(plain(format!(
+                "Profile  {}{fits}   on {}",
+                n.profile, n.layer
+            ))));
+            body.push(text(plain(match n.mode {
+                "" => format!("Mic      {mic}"),
+                m => format!("Mic      {m}, {mic} in use"),
+            })));
+            body.push(text(plain(format!("Output   {}", n.output))));
+        }
+    }
+    if n.bypass {
+        body.push(text(line(
+            Style::Warn,
+            "BYPASS   the raw mic goes out: Raw mic turns the profile back on",
         )));
     }
-    if c.bypass {
-        v.push(bold(
-            "  BYPASS    the raw mic goes out: Enter turns the profile back on",
-        ));
-    }
-    v.push(plain(""));
-    let msg = wrap(&panel_msg(), w.saturating_sub(1), MSG_LINES);
-    if list {
-        let lines = k.list_lines(&c);
-        let cur = k.list.iter().position(|p| p.id == id).map_or(0, |i| i + 1);
-        let keys = hints(RUN_KEYS, w.saturating_sub(1)).len();
-        let rows = h.saturating_sub(v.len() + 2 + keys + msg.len()).max(3);
-        v.push(dim(format!(
-            "Profiles for {}   (* fits your voice, > in use)",
-            k.layer_label()
-        )));
-        for i in window(cur, lines.len(), rows) {
-            v.push(plain(lines[i].clone()));
+    let mut tone = match n.feed {
+        Feed::Callers if !n.muted && n.waiting.is_empty() => Tone::Good,
+        _ => Tone::Warn,
+    };
+    let mut title = "micmic run".to_string();
+    if let Some((lines, cur)) = &n.list {
+        // The list takes the card: it needs the room.
+        title = format!("Profiles for {}", n.layer);
+        tone = Tone::Good;
+        body = vec![text(dim("* fits your voice, > in use"))];
+        for (i, l) in lines.iter().enumerate() {
+            let l = if i == *cur {
+                selected(l.clone())
+            } else {
+                plain(l.clone())
+            };
+            body.push(text(l.at(i)));
         }
     }
-    v.extend(hints(RUN_KEYS, w.saturating_sub(1)).into_iter().map(dim));
-    v.extend(wrap(notice, w.saturating_sub(1), MSG_LINES).into_iter().map(bold));
-    v.extend(msg.into_iter().map(plain));
-    v
+    let mut msg = n.notice.clone();
+    if !n.msg.is_empty() {
+        if !msg.is_empty() {
+            msg.push('\n');
+        }
+        msg += &n.msg;
+    }
+    Page {
+        right: top.to_string(),
+        title,
+        tone: Some(tone),
+        body,
+        buttons: RUN_ACTIONS
+            .iter()
+            .map(|(l, k)| match (*k, &n.hearing) {
+                ('h', Some(_)) => button("Stop hearing", Some(*k)),
+                _ => button(l, Some(*k)),
+            })
+            .collect(),
+        cur: at,
+        msg,
+        keys: RUN_KEYS,
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -1662,14 +2327,27 @@ mod tests {
         assert_eq!(auto_name(&outs).as_deref(), Some("MicMic"));
         assert!(output_choices(&outs[..2]).is_empty());
         let mut c = Control::default();
-        assert_eq!(output_text(&c, &outs), "Automatic: MicMic (virtual mic)");
+        assert_eq!(output_text(&c, &outs, &outs), "Automatic (MicMic)");
         c.out = "BlackHole 2ch".into();
-        assert_eq!(output_text(&c, &outs), "BlackHole 2ch (virtual mic)");
+        assert_eq!(output_text(&c, &outs, &outs), "BlackHole 2ch (virtual mic)");
+        // With micmic's own device over BlackHole, the two are one mic to pick.
+        let mac: Vec<String> = ["BlackHole 2ch", "MicMic Virtual Device"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(output_choices(&mac), ["MicMic Virtual Device"]);
+        assert_eq!(output_text(&c, &mac, &mac), "MicMic Virtual Device (virtual mic)");
         c.out = "External Headphones".into();
-        assert!(output_text(&c, &outs).contains("not a virtual mic"));
+        assert!(output_text(&c, &outs, &outs).contains("not a virtual mic"));
         c.out = "CABLE Input (VB-Audio Virtual Cable)".into();
-        assert!(output_text(&c, &outs).contains("not connected"));
-        assert!(!install_hint().is_empty());
+        assert!(output_text(&c, &outs, &outs).contains("not connected"));
+        let step = if cfg!(target_os = "macos") {
+            "brew install --cask blackhole-2ch"
+        } else if cfg!(windows) {
+            "vb-audio.com/Cable"
+        } else {
+            "Automatic"
+        };
+        assert!(install_hint().contains(step), "{}", install_hint());
     }
 
     #[test]
@@ -1729,6 +2407,7 @@ mod tests {
             profile: "builtin:neutral".into(),
             mode: "auto".into(),
             output: "BlackHole 2ch".into(),
+            call: "BlackHole 2ch".into(),
             mic_profiles: vec![MicLayer {
                 mic: "USB Desk Mic".into(),
                 ..Default::default()
@@ -1750,54 +2429,72 @@ mod tests {
 
     #[test]
     fn drawing_helpers() {
-        assert_eq!(bar(-60.0, 8), "▯▯▯▯▯▯▯▯");
-        assert_eq!(bar(-120.0, 8), "▯▯▯▯▯▯▯▯");
-        assert_eq!(bar(0.0, 8), "▮▮▮▮▮▮▮▮");
-        assert_eq!(bar(6.0, 8), "▮▮▮▮▮▮▮▮");
-        assert_eq!(bar(-30.0, 8), "▮▮▮▮▯▯▯▯");
-        assert_eq!(bar(f32::NAN, 4), "▯▯▯▯");
-        assert!(level(-23.4).ends_with(" -23 dBFS"));
-        assert!(level(-120.0).ends_with("-- dBFS"));
         assert_eq!(window(0, 5, 10), 0..5);
         assert_eq!(window(0, 30, 10), 0..10);
         assert_eq!(window(15, 30, 10), 10..20);
         assert_eq!(window(29, 30, 10), 20..30);
         assert!(window(29, 30, 10).contains(&29));
         assert_eq!(window(3, 30, 0), 3..4);
-        assert_eq!(fit("abcdef", 3), "abc");
-        assert_eq!(spread("a", "b", 10), "a       b", "one column spare");
-        assert_eq!(spread("long", "text", 4), "long   text");
         assert_eq!(wrap("one two three four", 10, 9), ["one two", "three four"]);
         assert_eq!(wrap("a\nb\nc", 10, 2), ["a", "b"]);
         assert!(wrap("", 10, 3).is_empty());
     }
 
     #[test]
-    fn the_top_says_what_callers_hear() {
-        assert!(
-            status_lines(None, 0, 80)[2]
-                .text
-                .contains("nothing from micmic: it is not running")
+    fn arrows_reach_every_setting_and_action() {
+        let rows = ROWS.len();
+        assert_eq!(step(0, Key::Down, ACTIONS.len()), 1);
+        assert_eq!(
+            step(rows - 1, Key::Down, ACTIONS.len()),
+            rows,
+            "the buttons follow"
         );
+        assert_eq!(step(rows, Key::Up, ACTIONS.len()), rows - 1);
+        assert_eq!(step(0, Key::Up, ACTIONS.len()), rows, "round to the buttons");
+        assert_eq!(step(rows + 3, Key::Down, ACTIONS.len()), 0);
+        assert_eq!(step(rows, Key::Right, ACTIONS.len()), rows + 1);
+        assert_eq!(step(rows, Key::Left, ACTIONS.len()), rows + ACTIONS.len() - 1);
+        assert_eq!(step(1, Key::Left, ACTIONS.len()), 1);
+        let keys: Vec<_> = actions(false, None).iter().map(|b| b.key).collect();
+        assert_eq!(keys, ACTIONS.map(Some));
+        for k in ACTIONS {
+            let help = format!("{k}  ");
+            assert!(
+                k == '?' || HELP.iter().any(|l| l.starts_with(&help)),
+                "{k} in help"
+            );
+        }
+    }
+
+    #[test]
+    fn the_top_says_what_callers_hear() {
+        let idle = Signal {
+            mic: "your mic".into(),
+            voice: "Podcast".into(),
+            call: "BlackHole 2ch".into(),
+            flowing: false,
+        };
+        let n = now_playing(None, idle.clone());
+        assert!(n.sentence.contains("nothing from micmic: it is not running"));
+        assert!(n.level.is_none() && !n.signal.flowing);
         let mut s = Status {
             pid: 1,
-            started: 100,
-            updated: 7600,
-            background: true,
             version: env!("CARGO_PKG_VERSION").into(),
             output: "BlackHole 2ch".into(),
+            call: "BlackHole 2ch".into(),
             mic: "USB Desk Mic".into(),
             profile: "builtin:podcast".into(),
             profile_name: "Podcast".into(),
             in_db: -23.0,
             ..Default::default()
         };
-        let v = status_lines(Some(&s), 7600, 100);
-        assert!(v[0].text.ends_with("● Running in the background (2 h 5 min)"));
-        assert!(v[2].text.starts_with("Callers hear  USB Desk Mic  "));
-        assert!(v[2].text.ends_with("->  Podcast  ->  BlackHole 2ch"));
-        assert!(v[3].text.contains("pick the microphone \"BlackHole 2ch\""));
-        assert_eq!(v.len(), 4);
+        let n = now_playing(Some(&s), idle.clone());
+        assert_eq!(
+            (n.signal.mic.as_str(), n.signal.voice.as_str()),
+            ("USB Desk Mic", "Podcast")
+        );
+        assert!(n.sentence.contains("pick the microphone \"BlackHole 2ch\""));
+        assert!(n.signal.flowing && n.level == Some(-23.0) && n.notes.is_empty());
         s.bypass = true;
         s.mic_profiles = vec![MicLayer {
             mic: "USB Desk Mic".into(),
@@ -1805,16 +2502,17 @@ mod tests {
             ..Default::default()
         }];
         s.version = "0.9.0".into();
-        let v = status_lines(Some(&s), 7600, 100);
-        assert!(v[2].text.contains("raw mic (bypass)"));
-        assert!(v[4].text.contains("USB Desk Mic's own profile Clean runs first"));
-        assert!(v[5].text.contains("It runs micmic 0.9.0"));
+        let n = now_playing(Some(&s), idle.clone());
+        assert_eq!(n.signal.voice, "processing off");
+        assert!(n.notes[0].contains("USB Desk Mic's own profile Clean runs first"));
+        assert!(n.notes[1].contains("It runs micmic 0.9.0"));
+        s.muted = true;
+        let n = now_playing(Some(&s), idle.clone());
+        assert!(n.sentence.contains("muted") && !n.signal.flowing);
         s.waiting = "no mic selected".into();
-        assert!(
-            status_lines(Some(&s), 7600, 80)[2]
-                .text
-                .contains("waiting for devices (no mic selected)")
-        );
+        let n = now_playing(Some(&s), idle);
+        assert!(n.sentence.contains("waiting for devices (no mic selected)"));
+        assert!(n.level.is_none());
     }
 
     #[test]
@@ -1841,6 +2539,41 @@ mod tests {
     }
 
     #[test]
+    fn plain_mode_words() {
+        assert_eq!(
+            plain_item("* Clear          built-in   (now)", "Crisp."),
+            "Clear built-in (now), fits your voice. Crisp."
+        );
+        assert_eq!(plain_item("USB Mic", ""), "USB Mic");
+    }
+
+    #[test]
+    fn health_says_live_and_login() {
+        let on = Login::On;
+        let (tone, text) = health(None, Some(&on), 0);
+        assert_eq!(
+            (tone, text.as_str()),
+            (Tone::Bad, "○ Not running · starts at login")
+        );
+        let mut s = Status {
+            started: 100,
+            background: true,
+            ..Default::default()
+        };
+        let (tone, text) = health(Some(&s), Some(&Login::Off), 160);
+        assert_eq!(tone, Tone::Good);
+        assert_eq!(text, "● Live in the background (1 min) · does not start at login");
+        let broken = Login::Broken("moved".into());
+        let (tone, text) = health(Some(&s), Some(&broken), 160);
+        assert_eq!(tone, Tone::Bad);
+        assert!(text.ends_with("will NOT start at login: moved"));
+        s.muted = true;
+        assert!(health(Some(&s), None, 160).1.contains("MUTED"));
+        s.waiting = "no mic".into();
+        assert!(health(Some(&s), None, 160).1.contains("waiting for devices"));
+    }
+
+    #[test]
     fn the_run_panel_says_who_hears_it() {
         assert_eq!(feed("", false, false), Feed::Callers);
         assert_eq!(feed("BlackHole 2ch", false, false), Feed::Callers);
@@ -1859,24 +2592,164 @@ mod tests {
 
     #[test]
     fn narrow_windows_lose_no_key() {
-        for text in [HOME_KEYS, RUN_KEYS] {
+        for (text, last) in [(HOME_KEYS, "? help"), (RUN_KEYS, "q quit")] {
             let lines = hints(text, 39);
             assert!(lines.iter().all(|l| l.chars().count() <= 39), "{lines:?}");
-            assert!(lines.last().is_some_and(|l| l.ends_with("q quit")));
+            assert!(lines.last().is_some_and(|l| l.ends_with(last)));
         }
-        let s = Status {
-            mic: "A Very Long Microphone Name Indeed".into(),
-            output: "BlackHole 2ch".into(),
-            version: env!("CARGO_PKG_VERSION").into(),
-            ..Default::default()
-        };
-        let v = status_lines(Some(&s), 0, 80);
-        assert!(v[3].text.ends_with("->  BlackHole 2ch"), "{v:?}");
     }
 
     #[test]
     fn panel_messages_go_to_the_panel_only_while_it_is_open() {
         // No panel: the caller prints.
         assert!(!panel_say("hello"));
+    }
+}
+
+/// `cargo test gallery -- --ignored --nocapture`: every screen at three sizes, for
+/// docs/UI.md and for looking at a change.
+#[cfg(test)]
+mod gallery {
+    use super::*;
+    use crate::check::{Facts, report};
+    use crate::service::Status;
+    use crate::ui::tests::snapshot;
+
+    const SIZES: [(u16, u16); 3] = [(100, 30), (80, 24), (50, 20)];
+
+    fn print(name: &str, draw: &dyn Fn(&mut Frame, usize)) {
+        println!("\n## {name}");
+        for (w, h) in SIZES {
+            println!("\n### {w}x{h}\n\n```text");
+            print!("{}", snapshot(w, h, |f| draw(f, ui::inner(w as usize))));
+            println!("```");
+        }
+    }
+
+    #[test]
+    #[ignore = "prints screens; not a check"]
+    fn screens() {
+        let store = Store::new(std::env::temp_dir().join(format!("micmic-gallery-{}", std::process::id())));
+        let host = cpal::default_host();
+        let mics: Vec<String> = ["USB Mic", "Built-in Microphone"].map(String::from).to_vec();
+        let status = Status {
+            pid: 1,
+            started: service::now() - 7500,
+            background: true,
+            version: env!("CARGO_PKG_VERSION").into(),
+            output: "BlackHole 2ch".into(),
+            call: "BlackHole 2ch".into(),
+            mic: "USB Mic".into(),
+            profile: "builtin:neutral".into(),
+            profile_name: "Neutral".into(),
+            in_db: -23.0,
+            ..Default::default()
+        };
+        let control = Control {
+            voice: true,
+            profile: "builtin:neutral".into(),
+            settings: store.load("builtin:neutral").unwrap().voice,
+            ..Default::default()
+        };
+        let mut h = Home {
+            host: &host,
+            store: &store,
+            base: control.clone(),
+            draft: control,
+            seen: None,
+            row: 0,
+            msg: String::new(),
+            status: Some(status.clone()),
+            login: Some(Login::On),
+            asking: None,
+            help: false,
+            picks: cli::picks(&store, &Default::default()),
+            inputs: mics.clone(),
+            outs: vec!["BlackHole 2ch".into()],
+            names: vec!["BlackHole 2ch".into()],
+            worn: Vec::new(),
+            devices_at: Instant::now(),
+            phones: None,
+            hearing: None,
+        };
+        let v = h.view();
+        print("Home, live", &|f, _| ui::home(f, &v));
+        h.status = None;
+        h.login = Some(Login::Off);
+        h.row = ROWS.len();
+        h.draft.auto = false;
+        h.draft.mics = vec![MicCfg {
+            name: "USB Mic".into(),
+            ..Default::default()
+        }];
+        let v = h.view();
+        print("Home, not running, unsaved, a button highlighted", &|f, _| {
+            ui::home(f, &v)
+        });
+        h.help = true;
+        let v = h.view();
+        print("Help", &|f, _| ui::home(f, &v));
+
+        let driver = |f: &mut Frame, w| ui::page(f, &wizard::driver_page(false, 0, w));
+        print("Setup 1: no virtual mic", &driver);
+        print("Setup 2: your mic", &|f, w| {
+            let note = "Bars stay empty? Check the mic is not muted and this terminal may use it.";
+            let v = wizard::mic_lines(&mics, &[-23.0, -48.0], 1, note, w);
+            ui::page(f, &wizard::step_page(wizard::Step::Mic, v, 0, w));
+        });
+        print("Setup 3: your voice", &|f, w| {
+            ui::page(f, &wizard::tune_page(0, w))
+        });
+        print("Setup 4: start at login", &|f, w| {
+            ui::page(f, &wizard::login_page(0, w))
+        });
+        print("Setup: done", &|f, w| {
+            ui::page(f, &wizard::done_page(&Ok("BlackHole 2ch".into()), true, 0, w));
+        });
+
+        let items = report(&Facts {
+            control: Ok(h.base.clone()),
+            inputs: mics.clone(),
+            outputs: vec!["BlackHole 2ch".into()],
+            names: vec!["BlackHole 2ch".into()],
+            pactl: false,
+            login: Ok(Login::Off),
+            status: None,
+        });
+        print("Check", &|f, w| ui::page(f, &check_page(&items, w)));
+
+        let profiles: Vec<(String, String)> = h
+            .picks
+            .iter()
+            .map(|p| (format!("  {}", p.name), p.description.clone()))
+            .collect();
+        print("Picking a profile", &|f, w| {
+            let about = "* fits your voice (Tune my voice marks them).";
+            ui::page(
+                f,
+                &pick_page("Profile: what callers hear", about, &profiles, 2, w),
+            );
+        });
+
+        let run = RunNow {
+            feed: Feed::Callers,
+            waiting: String::new(),
+            profile: "Clear for calls".into(),
+            fits: true,
+            layer: "the mixed mic".into(),
+            bypass: false,
+            muted: false,
+            output: "BlackHole 2ch".into(),
+            call: "BlackHole 2ch".into(),
+            meter: Some(("USB Mic".into(), -23.0, 35.0, -18.0)),
+            mode: "automatic",
+            list: None,
+            notice: String::new(),
+            msg: "Profile 3/15: Clear for calls".into(),
+            hearing: None,
+        };
+        print("The run panel", &|f, w| {
+            ui::page(f, &run_page(&run, RUN_FIRST, w))
+        });
     }
 }

@@ -2,7 +2,7 @@
 
 Goal: a cross-platform voice tuner you drive from the terminal, simple enough that nobody hates it. It covers EQ, dynamics, noise suppression, profiles and a voice doctor. It must use few resources and run on macOS, Windows and Linux.
 
-Status: runs on macOS with real mics. Windows and Linux are untested. The web page (Phases 0–8 of earlier versions) was removed for simplicity.
+Status: runs on macOS with real mics. Windows and Linux are little tried by hand. The web page (Phases 0–8 of earlier versions) was removed for simplicity.
 
 ## Now: CLI only
 - [x] `micmic show | set KEY=VALUE | setup | options | mute | unmute`; settings apply live (the running process watches config.json).
@@ -29,12 +29,14 @@ Status: runs on macOS with real mics. Windows and Linux are untested. The web pa
 - MicMic virtual mic: Linux via pactl (untested), macOS script that builds BlackHole renamed (untested without Xcode).
 
 ## Install
-- [x] Publish the first release (`v1.0.0`) with `.msi`, `.dmg`, `.deb` and archives.
+- [x] Publish releases (`v1.0.0`, `v1.1.0`, `v2.0.0`) with `.msi`, `.dmg`, `.deb` and archives.
+- [x] Windows `.msi` carries VB-CABLE and sets it up (2.0.0).
+- [x] One-command install scripts with checksums (`scripts/install.sh`, `scripts/install.ps1`), run in CI against the built packages.
 - [x] Linux: create the MicMic virtual mic with pactl at start (not yet tried on Linux).
 - [x] macOS: script that builds BlackHole renamed MicMic (`scripts/macos-virtual-mic.sh`).
 - [ ] A signed MicMic driver for macOS and Windows that others can install.
 - [x] Ship third-party licence notices with releases (`THIRD-PARTY-NOTICES`, made by `scripts/third-party-notices.sh`, checked in CI).
-- [ ] cargo-dist releases. A Homebrew cask that depends on `blackhole-2ch`. winget and Scoop packages that depend on VB-Cable (package ids not yet verified). Unsigned to begin with.
+- [ ] A Homebrew tap with a cask that depends on `blackhole-2ch` (one command on macOS). A winget manifest for the `.msi` (winget has no VB-CABLE package, so the `.msi` keeps carrying it) and a Scoop package. Unsigned to begin with.
 
 ## Later: CLAP plugin host
 - [ ] Scan the standard CLAP folders; load a plugin into the noise-suppression slot (`clack-host`, on crates.io). Parameters are set with `micmic set`. Nothing is loaded without confirmation, including from imported profiles.

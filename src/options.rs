@@ -199,6 +199,20 @@ pub const MIC: &[(&str, &str, &str)] = &[
     ("notches.<0-1>.q", "0.3..30", "Notch width: higher is narrower."),
 ];
 
+/// `micmic adaptive`: not keys for `set`, but settings all the same.
+pub const ADAPTIVE: &[(&str, &str, &str)] = &[
+    (
+        "adaptive",
+        "on|off",
+        "Off by default. On: the background run measures your voice (numbers only, no audio kept) and suggests a profile named Adaptive. `micmic adaptive on`.",
+    ),
+    (
+        "adaptive use",
+        "suggest|always",
+        "suggest (default): applied only by `micmic adaptive accept`. always: followed in small steps while the layer uses that profile.",
+    ),
+];
+
 /// The voice chain in signal order, one line.
 pub const CHAIN: &str = "high-pass (hpf_hz) -> noise suppression (denoise) -> EQ cuts -> expander (gate_*, expander_ratio) -> auto-level (target_db, max_gain_db, max_cut_db) -> compressor (comp_*) -> EQ boosts (macros, eq) -> de-esser (deess) -> limiter (ceiling_db)";
 

@@ -19,6 +19,10 @@ case "${1:-}" in
   windows)
     name="micmic-v$version-windows-x64"
     stage "$name" target/x86_64-pc-windows-msvc/release/micmic.exe
+    # VB-Audio allows shipping the VB-CABLE package as it is, inside an installer.
+    cable=VBCABLE_Driver_Pack46.zip
+    curl -fsSL -o "$work/$name/$cable" "https://download.vb-audio.com/Download_CABLE/$cable"
+    echo "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90  $work/$name/$cable" | sha256sum -c -
     (cd "$work" && 7z a "$name.zip" "$name" >/dev/null)
     cp "$work/$name.zip" dist/
     wix build scripts/micmic.wxs -arch x64 -d "Version=$version" \
@@ -48,8 +52,7 @@ Package: micmic
 Version: $version
 Architecture: amd64
 Maintainer: micmic contributors <noreply@example.org>
-Depends: libc6 (>= 2.35), libasound2t64 | libasound2
-Recommends: pulseaudio-utils
+Depends: libc6 (>= 2.35), libasound2t64 | libasound2, pulseaudio-utils
 Section: sound
 Priority: optional
 Homepage: https://github.com/vzhufk/micmic

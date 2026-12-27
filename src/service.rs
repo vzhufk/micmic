@@ -13,7 +13,7 @@
 //! `status`, `start`, `stop` and `is_running` are the non-printing cores; the
 //! `*_cmd` functions print for the commands.
 
-use crate::devices::{MICMIC, is_cable, is_virtual};
+use crate::devices::is_cable;
 use crate::engine::{Res, Shared};
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,8 @@ pub struct Status {
     pub background: bool,
     /// Output device open now; empty while waiting for devices.
     pub output: String,
+    /// The microphone call apps pick for `output` (`devices::call_mic`).
+    pub call: String,
     /// Why nothing is open (devices missing); empty while running.
     pub waiting: String,
     /// "auto", "fixed" or "overlay".
@@ -82,6 +84,9 @@ pub struct Status {
     pub out_db: f32,
     pub bypass: bool,
     pub muted: bool,
+    /// Gaps filled with silence and backlogs thrown away since the run started.
+    pub underruns: u64,
+    pub skips: u64,
 }
 
 pub fn now() -> u64 {
@@ -214,6 +219,18 @@ fn profile_name(store: &Store, id: &str) -> String {
     store.load(id).map_or_else(|_| id.to_string(), |p| p.name)
 }
 
+impl Status {
+    /// The microphone to pick in a call app. A run older than the `call` field has
+    /// only its output to go by.
+    pub fn call_mic(&self) -> String {
+        if self.call.is_empty() {
+            crate::devices::call_mic(&self.output, &[])
+        } else {
+            self.call.clone()
+        }
+    }
+}
+
 /// The run's heartbeat and stop request, driven by the supervisor's 250 ms tick.
 pub struct Heartbeat {
     pid: u32,
@@ -222,6 +239,8 @@ pub struct Heartbeat {
     /// This run wrote the status file and has not removed it.
     wrote: bool,
     last: Option<Instant>,
+    /// `Status::call`, set by the supervisor when it opens the devices.
+    pub call: String,
 }
 
 impl Heartbeat {
@@ -236,6 +255,7 @@ impl Heartbeat {
             background,
             wrote: false,
             last: None,
+            call: String::new(),
         }
     }
 
@@ -305,6 +325,7 @@ impl Heartbeat {
         }
         Status {
             pid: self.pid,
+            call: self.call.clone(),
             version: env!("CARGO_PKG_VERSION").into(),
             started: self.started,
             updated: t,
@@ -336,6 +357,8 @@ impl Heartbeat {
             out_db,
             bypass: c.bypass,
             muted: !shared.playback.load(Ordering::Relaxed),
+            underruns: shared.underruns.load(Ordering::Relaxed),
+            skips: shared.skips.load(Ordering::Relaxed),
         }
     }
 }
@@ -423,6 +446,22 @@ fn tail(path: &Path, n: usize) -> String {
 
 // --- Start and stop ---
 
+/// Windows: keep this process's standard handles from the background run, which
+/// would else hold a script's output pipe open for as long as it lives.
+#[cfg(windows)]
+fn keep_own_pipes() {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+    for h in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: a standard handle of this process; a missing one only errs.
+        let _ = unsafe { SetHandleInformation(HANDLE(h), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+    }
+}
+
 /// Start `micmic run --background` detached from this terminal.
 fn spawn() -> Res<()> {
     use std::process::{Command, Stdio};
@@ -443,6 +482,7 @@ fn spawn() -> Res<()> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+        keep_own_pipes();
     }
     cmd.spawn()?;
     Ok(())
@@ -515,19 +555,6 @@ pub fn stop(store: &Store) -> Res<bool> {
 
 // --- Words for people ---
 
-/// The microphone call apps should pick for `output`: the other end of the cable.
-pub fn call_mic(output: &str) -> String {
-    let l = output.to_lowercase();
-    if !is_virtual(output) {
-        // Linux plays to the sound server, which routes to the MicMic it made.
-        MICMIC.into()
-    } else if (l.contains("cable") || l.contains("voicemeeter")) && output.contains("Input") {
-        output.replacen("Input", "Output", 1)
-    } else {
-        output.into()
-    }
-}
-
 /// "2 h 5 min" and the like.
 pub fn ago(secs: u64) -> String {
     match secs {
@@ -555,8 +582,8 @@ pub fn line(s: &Status) -> String {
     };
     format!(
         "{place}: {profile} -> {}. Pick \"{}\" as the microphone in Teams, Zoom or Discord.",
-        s.output,
-        call_mic(&s.output)
+        s.call_mic(),
+        s.call_mic()
     )
 }
 
@@ -581,13 +608,30 @@ pub fn stop_cmd(store: &Store) -> Res<()> {
     Ok(())
 }
 
+/// Lost or missing sound, in words; nothing when there was none.
+fn glitch_lines(s: &Status) -> Vec<String> {
+    let mut v = Vec::new();
+    if s.underruns > 0 {
+        v.push(format!(
+            "  Gaps:     {} (a mic's sound came late, silence filled in)",
+            s.underruns
+        ));
+    }
+    if s.skips > 0 {
+        v.push(format!(
+            "  Skips:    {} (a mic ran ahead, some sound dropped to keep the delay short)",
+            s.skips
+        ));
+    }
+    v
+}
+
 /// Print the status; true when micmic runs.
 pub fn status_cmd(store: &Store) -> bool {
     crate::autostart::refresh_say(store);
-    let login = match crate::autostart::is_on() {
-        Ok(true) => "on",
-        Ok(false) => "off (`micmic autostart on`)",
-        Err(_) => "unknown",
+    let login = match crate::autostart::state() {
+        Ok(s) => crate::autostart::report(&s, None),
+        Err(e) => format!("unknown ({e})"),
     };
     let Some(s) = status(store) else {
         println!("micmic is not running.");
@@ -608,9 +652,8 @@ pub fn status_cmd(store: &Store) -> bool {
     );
     if s.waiting.is_empty() {
         println!(
-            "  Output:   {}. Pick \"{}\" as the microphone in your call app.",
-            s.output,
-            call_mic(&s.output)
+            "  Call mic: {} (pick it as the microphone in your call app)",
+            s.call_mic()
         );
         let mode = match s.mode.as_str() {
             "auto" => "automatic: the clearest mic",
@@ -636,6 +679,9 @@ pub fn status_cmd(store: &Store) -> bool {
     }
     if s.waiting.is_empty() {
         println!("  Levels:   in {:.0} dBFS, out {:.0} dBFS", s.in_db, s.out_db);
+    }
+    for l in glitch_lines(&s) {
+        println!("{l}");
     }
     if s.bypass {
         println!("  Bypass:   on, callers hear the raw mic (`micmic bypass off`)");
@@ -804,11 +850,6 @@ mod tests {
         assert_eq!(utc(951_825_600), "2000-02-29 12:00:00Z");
         assert_eq!(ago(42), "42 s");
         assert_eq!(ago(7500), "2 h 5 min");
-        assert_eq!(
-            call_mic("CABLE Input (VB-Audio Virtual Cable)"),
-            "CABLE Output (VB-Audio Virtual Cable)"
-        );
-        assert_eq!(call_mic("BlackHole 2ch"), "BlackHole 2ch");
         let mut s = running(1, 1, "MicMic");
         s.profile_name = "Clean".into();
         assert_eq!(
@@ -817,6 +858,19 @@ mod tests {
         );
         s.waiting = "no mic selected".into();
         assert!(line(&s).contains("waiting for devices: no mic selected"));
+    }
+
+    #[test]
+    fn gaps_and_skips_show_only_when_there_were_some() {
+        // A status written before the counters existed.
+        let mut s: Status = serde_json::from_str(r#"{"pid":1,"muted":false}"#).unwrap();
+        assert!(glitch_lines(&s).is_empty());
+        s.skips = 3;
+        let v = glitch_lines(&s);
+        assert_eq!(v.len(), 1);
+        assert!(v[0].starts_with("  Skips:    3 "));
+        s.underruns = 2;
+        assert_eq!(glitch_lines(&s).len(), 2);
     }
 
     #[test]

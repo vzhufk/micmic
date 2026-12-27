@@ -68,10 +68,11 @@ pub fn run(undo: bool, elevated: bool) -> Res<()> {
         return Err("a simulated computer has no VB-Cable to change".into());
     }
     let all = com::endpoints()?;
-    if !undo && !all.iter().any(|e| e.interface == CABLE) {
-        if let Some(zip) = package() {
-            return com::install(&zip);
-        }
+    if !undo
+        && !all.iter().any(|e| e.interface == CABLE)
+        && let Some(zip) = package()
+    {
+        return com::install(&zip);
     }
     let changes = plan(&all, undo)?;
     if changes.is_empty() {

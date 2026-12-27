@@ -231,7 +231,10 @@ pub fn button(label: &str, key: Option<char>) -> Button {
 }
 
 /// The buttons, `cur` marked, on as many lines as `w` needs.
-pub fn buttons(v: &[Button], cur: Option<usize>, w: usize) -> Vec<Row<'static>> {
+type Spot = (usize, u16, u16, usize);
+
+fn placed(v: &[Button], cur: Option<usize>, w: usize) -> (Vec<Row<'static>>, Vec<Spot>) {
+    let mut spots = Vec::new();
     let mut rows: Vec<Vec<Span<'static>>> = Vec::new();
     let mut used = 0;
     for (i, b) in v.iter().enumerate() {
@@ -246,6 +249,7 @@ pub fn buttons(v: &[Button], cur: Option<usize>, w: usize) -> Vec<Row<'static>> 
             rows.last_mut().unwrap().push(Span::raw(" "));
             used += 1;
         }
+        spots.push((rows.len() - 1, used as u16, n as u16, i));
         used += n;
         let line = rows.last_mut().unwrap();
         let mut label = Look::new().add_modifier(Modifier::BOLD);
@@ -262,7 +266,63 @@ pub fn buttons(v: &[Button], cur: Option<usize>, w: usize) -> Vec<Row<'static>> 
         line.push(Span::styled(key, letter));
         line.push(Span::styled(" ", label));
     }
-    rows.into_iter().map(Row::from).collect()
+    (rows.into_iter().map(Row::from).collect(), spots)
+}
+
+/// Mark buttons drawn from line `y` down, as far as the screen goes.
+fn mark_buttons(spots: &[Spot], y: u16, below: u16) {
+    for &(row, x, width, i) in spots {
+        let at = y + row as u16;
+        if at < below {
+            mark(x, at, width, Hit::Button(i));
+        }
+    }
+}
+
+/// Something on the screen a click can reach.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hit {
+    /// A setting of the home screen.
+    Row(usize),
+    Button(usize),
+    /// An entry of a list.
+    Choice(usize),
+}
+
+thread_local! {
+    /// What the last frame of this thread put where (each screen draws and reads
+    /// its keys on one thread).
+    static HITS: std::cell::RefCell<Vec<(Rect, Hit)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn clear_hits() {
+    HITS.with_borrow_mut(Vec::clear);
+}
+
+fn mark(x: u16, y: u16, width: u16, hit: Hit) {
+    HITS.with_borrow_mut(|h| h.push((Rect::new(x, y, width, 1), hit)));
+}
+
+/// What is at this cell of the screen.
+pub fn hit(x: u16, y: u16) -> Option<Hit> {
+    HITS.with_borrow(|h| {
+        h.iter()
+            .find(|(r, _)| r.contains((x, y).into()))
+            .map(|(_, hit)| *hit)
+    })
+}
+
+/// A click on a button or a list entry: the highlight goes there and it is Enter.
+/// Every other key is passed through.
+pub fn click(k: crate::keys::Key, cur: &mut usize) -> crate::keys::Key {
+    use crate::keys::Key;
+    if let Key::Click(x, y) = k
+        && let Some(Hit::Button(i) | Hit::Choice(i)) = hit(x, y)
+    {
+        *cur = i;
+        return Key::Enter;
+    }
+    k
 }
 
 /// The top line: the brand, and `right` at the other end (below it when too long).
@@ -334,7 +394,13 @@ fn margin(v: &[Line]) -> Vec<Row<'static>> {
 }
 
 fn styled(style: Style, v: Vec<String>) -> Vec<Line> {
-    v.into_iter().map(|text| Line { style, text }).collect()
+    v.into_iter()
+        .map(|text| Line {
+            style,
+            text,
+            choice: None,
+        })
+        .collect()
 }
 
 pub struct HomeView {
@@ -362,8 +428,9 @@ pub struct HomeView {
 
 /// The settings, a value that does not fit going on the lines below its name. On a
 /// `short` window only the highlighted one does; the others are cut.
-fn setting_lines(v: &HomeView, w: usize, short: bool) -> Vec<Row<'static>> {
+fn setting_lines(v: &HomeView, w: usize, short: bool) -> (Vec<Row<'static>>, Vec<usize>) {
     let mut out = Vec::new();
+    let mut owners = Vec::new();
     for (i, (name, value)) in v.rows.iter().enumerate() {
         let on = i == v.cur && v.ask.is_none();
         let mark = if on { "›" } else { " " };
@@ -386,9 +453,10 @@ fn setting_lines(v: &HomeView, w: usize, short: bool) -> Vec<Row<'static>> {
         } else {
             Look::new()
         };
+        owners.extend(std::iter::repeat_n(i, parts.len()));
         out.extend(parts.into_iter().map(|p| Row::styled(format!("{p:<w$}"), style)));
     }
-    out
+    (out, owners)
 }
 
 /// The card at the top, in the richest form that fits `room` lines (borders included).
@@ -446,20 +514,23 @@ fn live_card(v: &HomeView, w: usize, room: usize) -> Vec<Row<'static>> {
 
 /// The actions: what you do with your voice on one line, the rest on the next,
 /// where they fit so; else one after the other.
-fn action_rows(v: &HomeView, w: usize) -> Vec<Row<'static>> {
+fn action_rows(v: &HomeView, w: usize) -> (Vec<Row<'static>>, Vec<Spot>) {
     let cur = v.cur.checked_sub(v.rows.len());
     let first = v.buttons.len().min(4);
     let (a, b) = v.buttons.split_at(first);
-    let top = buttons(a, cur.filter(|c| *c < first), w);
-    let rest = buttons(b, cur.and_then(|c| c.checked_sub(first)), w);
+    let (mut top, mut spots) = placed(a, cur.filter(|c| *c < first), w);
+    let (rest, more) = placed(b, cur.and_then(|c| c.checked_sub(first)), w);
     if top.len() == 1 && rest.len() <= 1 {
-        top.into_iter().chain(rest).collect()
+        spots.extend(more.into_iter().map(|(r, x, n, i)| (r + 1, x, n, i + first)));
+        top.extend(rest);
+        (top, spots)
     } else {
-        buttons(&v.buttons, cur, w)
+        placed(&v.buttons, cur, w)
     }
 }
 
 pub fn home(f: &mut Frame, v: &HomeView) {
+    clear_hits();
     let area = f.area();
     let (width, height) = (area.width as usize, area.height as usize);
     let w = inner(width);
@@ -475,12 +546,15 @@ pub fn home(f: &mut Frame, v: &HomeView) {
     foot.extend(styled(Style::Dim, hints(v.keys, full)));
 
     let mut top = header(concat!("v", env!("CARGO_PKG_VERSION")), width);
-    let mut settings = setting_lines(v, width.saturating_sub(1), false);
-    let actions = match &v.ask {
+    let (mut settings, mut owners) = setting_lines(v, width.saturating_sub(1), false);
+    let (actions, spots) = match &v.ask {
         Some((question, b, cur)) => {
             let mut a = margin(&styled(Style::Bold, wrap(question, full, 3)));
-            a.extend(buttons(b, Some(*cur), full));
-            a
+            let lead = a.len();
+            let (rows, spots) = placed(b, Some(*cur), full);
+            a.extend(rows);
+            let spots = spots.into_iter().map(|(r, x, n, i)| (r + lead, x, n, i));
+            (a, spots.collect())
         }
         None => action_rows(v, width),
     };
@@ -489,7 +563,7 @@ pub fn home(f: &mut Frame, v: &HomeView) {
     let short = need + 5 > height;
     if short {
         top.clear();
-        settings = setting_lines(v, width.saturating_sub(1), true);
+        (settings, owners) = setting_lines(v, width.saturating_sub(1), true);
         need = settings.len() + actions.len() + foot.len();
     }
     // The live card comes before the headings and gaps.
@@ -521,9 +595,10 @@ pub fn home(f: &mut Frame, v: &HomeView) {
     {
         let mut y = 0;
         let mut put_in = |rows: Vec<Row<'static>>| {
-            let n = (rows.len() as u16).min(body.height.saturating_sub(y));
+            let (at, n) = (y, (rows.len() as u16).min(body.height.saturating_sub(y)));
             f.render_widget(text(rows), Rect { y, height: n, ..area });
             y += n;
+            at
         };
         put_in(top);
         if gap_top {
@@ -540,14 +615,20 @@ pub fn home(f: &mut Frame, v: &HomeView) {
         );
         y += n;
         let mut put_in = |rows: Vec<Row<'static>>| {
-            let n = (rows.len() as u16).min(body.height.saturating_sub(y));
+            let (at, n) = (y, (rows.len() as u16).min(body.height.saturating_sub(y)));
             f.render_widget(text(rows), Rect { y, height: n, ..area });
             y += n;
+            at
         };
         if heading {
             put_in(vec![Row::styled(" Settings", look(Style::Dim))]);
         }
-        put_in(settings);
+        let at = put_in(settings);
+        if v.ask.is_none() {
+            for (y, i) in (at..body.height).zip(owners) {
+                mark(0, y, area.width, Hit::Row(i));
+            }
+        }
         put_in(
             about
                 .into_iter()
@@ -557,7 +638,8 @@ pub fn home(f: &mut Frame, v: &HomeView) {
         if gap {
             put_in(vec![Row::default()]);
         }
-        put_in(actions);
+        let at = put_in(actions);
+        mark_buttons(&spots, at, body.height);
     }
     let mut y = foot_at;
     put(f, &mut y, margin(&foot));
@@ -577,6 +659,7 @@ pub fn home(f: &mut Frame, v: &HomeView) {
                 }
             })
             .collect();
+        clear_hits();
         f.render_widget(Clear, area);
         let mut y = 0;
         put(f, &mut y, header("", width));
@@ -618,6 +701,10 @@ struct Laid {
     /// The line to keep in view; `None`: the reader scrolls.
     at: Option<usize>,
     below: Vec<Row<'static>>,
+    /// The buttons: where they start in `below`, and each one's place.
+    buttons: (usize, Vec<Spot>),
+    /// The list entry of each line of `body`.
+    choices: Vec<Option<usize>>,
     keys: Vec<Row<'static>>,
     /// Lines for the card, borders included.
     room: usize,
@@ -649,15 +736,18 @@ fn lay(p: &Page, width: usize, height: usize) -> Laid {
 
     let mut top = header(&p.right, width);
     let mut below = margin(&p.note);
+    let mut buttons = (0, Vec::new());
     if !p.buttons.is_empty() {
         below.push(Row::default());
-        below.extend(buttons(&p.buttons, Some(p.cur), width));
+        let (rows, spots) = placed(&p.buttons, Some(p.cur), width);
+        buttons = (below.len(), spots);
+        below.extend(rows);
     }
     below.extend(margin(&styled(Style::Plain, wrap(&p.msg, full, 4))));
     let keys = margin(&styled(Style::Dim, hints(p.keys, full)));
 
     let mut room = height.saturating_sub(top.len() + below.len() + keys.len());
-    let mut body = Vec::new();
+    let mut body: Vec<(Row<'static>, Option<usize>)> = Vec::new();
     // The line that must stay in view on a short window.
     let mut at = None;
     let label_w = p
@@ -674,29 +764,31 @@ fn lay(p: &Page, width: usize, height: usize) -> Laid {
             Part::Text(l) => {
                 if l.style == Style::Selected {
                     at = Some(body.len());
-                    body.push(Row::styled(format!("{:<w$}", l.text), look(l.style)));
+                    body.push((Row::styled(format!("{:<w$}", l.text), look(l.style)), l.choice));
                 } else if chars(&l.text) <= w {
-                    body.push(row(l));
+                    body.push((row(l), l.choice));
                 } else {
                     body.extend(
                         wrap(&l.text, w, 6)
                             .into_iter()
-                            .map(|t| Row::styled(t, look(l.style))),
+                            .map(|t| (Row::styled(t, look(l.style)), l.choice)),
                     );
                 }
             }
-            Part::Path(s) => body.extend(path(s, w, room >= 14)),
-            Part::Meter(label, db) => body.push(meter(&format!("{label:<label_w$}"), *db, w)),
+            Part::Path(s) => body.extend(path(s, w, room >= 14).into_iter().map(|r| (r, None))),
+            Part::Meter(label, db) => body.push((meter(&format!("{label:<label_w$}"), *db, w), None)),
         }
     }
     // Too long for the window: the blank lines and then the header go.
     if body.len() + 2 > room {
         let blank = |r: &Row| r.spans.iter().all(|s| s.content.trim().is_empty());
-        let before = at.map(|a| body[..a].iter().filter(|r| !blank(r)).count());
-        body.retain(|r| !blank(r));
+        let before = at.map(|a| body[..a].iter().filter(|r| !blank(&r.0)).count());
+        body.retain(|r| !blank(&r.0));
         at = before;
         if !p.buttons.is_empty() {
             let n = below.len();
+            let lead = below[..buttons.0].iter().filter(|r| blank(r)).count();
+            buttons.0 -= lead;
             below.retain(|r| !blank(r));
             room += n - below.len();
         }
@@ -705,23 +797,29 @@ fn lay(p: &Page, width: usize, height: usize) -> Laid {
             top.clear();
         }
     }
+    let (body, choices) = body.into_iter().unzip();
     Laid {
         top,
         body,
         at,
         below,
+        buttons,
+        choices,
         keys,
         room,
     }
 }
 
 pub fn page(f: &mut Frame, p: &Page) {
+    clear_hits();
     let area = f.area();
     let Laid {
         top,
         mut body,
         at,
         below,
+        buttons,
+        mut choices,
         keys,
         room,
     } = lay(p, area.width as usize, area.height as usize);
@@ -736,14 +834,21 @@ pub fn page(f: &mut Frame, p: &Page) {
                 start..start + inside
             }
         };
-        body = body.drain(range).collect();
+        body = body.drain(range.clone()).collect();
+        choices = choices.drain(range).collect();
     }
 
     let mut y = 0;
     put(f, &mut y, top);
     let n = (body.len() as u16 + 2).min(room as u16);
     card(f, Rect { y, height: n, ..area }, &p.title, p.tone, more, body);
+    for (at, choice) in (y + 1..y + n.saturating_sub(1)).zip(choices) {
+        if let Some(i) = choice {
+            mark(0, at, area.width, Hit::Choice(i));
+        }
+    }
     y += n;
+    mark_buttons(&buttons.1, y + buttons.0 as u16, area.height);
     put(f, &mut y, below);
     let mut y = area.height.saturating_sub(keys.len() as u16);
     put(f, &mut y, keys);
@@ -941,6 +1046,7 @@ pub mod tests {
             body: (0..30)
                 .map(|i| {
                     Part::Text(Line {
+                        choice: None,
                         style: Style::Plain,
                         text: format!("line {i};"),
                     })
@@ -968,6 +1074,7 @@ pub mod tests {
             body: (0..40)
                 .map(|i| {
                     Part::Text(Line {
+                        choice: None,
                         style: if i == 33 { Style::Selected } else { Style::Plain },
                         text: format!("item {i}"),
                     })
@@ -979,5 +1086,39 @@ pub mod tests {
         let s = snapshot(50, 20, |f| page(f, &p));
         assert!(s.contains("item 33") && s.contains("Esc back"), "{s}");
         snapshot(5, 2, |f| page(f, &p));
+    }
+
+    #[test]
+    fn a_click_reaches_what_is_drawn_there() {
+        for (width, height) in [(80, 24), (40, 15)] {
+            let v = view();
+            let screen = snapshot(width, height, |f| home(f, &v));
+            let find = |want: &str| {
+                let (y, l) = screen
+                    .lines()
+                    .enumerate()
+                    .find(|(_, l)| l.contains(want))
+                    .unwrap_or_else(|| panic!("{want}\n{screen}"));
+                let x = l[..l.find(want).unwrap()].chars().count();
+                (x as u16, y as u16)
+            };
+            let (x, y) = find("At login");
+            assert_eq!(hit(x, y), Some(Hit::Row(3)), "{screen}");
+            let (x, y) = find("Quit q");
+            assert_eq!(hit(x, y), Some(Hit::Button(v.buttons.len() - 1)), "{screen}");
+            let mut cur = 0;
+            let k = click(crate::keys::Key::Click(x, y), &mut cur);
+            assert_eq!((k, cur), (crate::keys::Key::Enter, v.buttons.len() - 1));
+        }
+        let page_of = crate::home::pick_page(
+            "Pick",
+            "",
+            &[("first".into(), String::new()), ("second".into(), String::new())],
+            0,
+            76,
+        );
+        let screen = snapshot(80, 24, |f| page(f, &page_of));
+        let y = screen.lines().position(|l| l.contains("second")).unwrap();
+        assert_eq!(hit(5, y as u16), Some(Hit::Choice(1)), "{screen}");
     }
 }

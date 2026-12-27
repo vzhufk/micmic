@@ -3,7 +3,9 @@
 //! lives (waiting, recording, or for all of `run` in a terminal), so
 //! ordinary printing and line input work as usual in between.
 
-use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use crossterm::terminal;
 use std::time::Duration;
 
@@ -18,6 +20,9 @@ pub enum Key {
     Down,
     /// Ctrl-C or Esc.
     Quit,
+    /// The left button, at (column, row). Only while a screen captures the mouse
+    /// (`home::enter`); `ui::click` says what is there.
+    Click(u16, u16),
 }
 
 /// Raw mode for as long as it lives. In raw mode a newline does not return the
@@ -55,6 +60,16 @@ fn key(k: KeyEvent) -> Option<Key> {
     }
 }
 
+/// A click, or the wheel as ↑/↓.
+fn mouse(m: MouseEvent) -> Option<Key> {
+    match m.kind {
+        MouseEventKind::Down(MouseButton::Left) => Some(Key::Click(m.column, m.row)),
+        MouseEventKind::ScrollUp => Some(Key::Up),
+        MouseEventKind::ScrollDown => Some(Key::Down),
+        _ => None,
+    }
+}
+
 /// Wait for one key.
 pub fn wait() -> std::io::Result<Key> {
     let _raw = Raw::on()?;
@@ -75,10 +90,13 @@ pub fn wait_raw() -> std::io::Result<Key> {
 /// A key, if one was pressed; never waits. Call while a `Raw` guard is held.
 pub fn poll() -> Option<Key> {
     while event::poll(Duration::ZERO).ok()? {
-        if let Ok(Event::Key(k)) = event::read()
-            && let Some(k) = key(k)
-        {
-            return Some(k);
+        let k = match event::read() {
+            Ok(Event::Key(k)) => key(k),
+            Ok(Event::Mouse(m)) => mouse(m),
+            _ => None,
+        };
+        if k.is_some() {
+            return k;
         }
     }
     None
@@ -96,6 +114,11 @@ pub fn wait_for(d: Duration) -> std::io::Result<Option<Key>> {
         match event::read()? {
             Event::Key(k) => {
                 if let Some(k) = key(k) {
+                    return Ok(Some(k));
+                }
+            }
+            Event::Mouse(m) => {
+                if let Some(k) = mouse(m) {
                     return Ok(Some(k));
                 }
             }

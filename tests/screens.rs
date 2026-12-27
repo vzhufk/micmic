@@ -120,6 +120,20 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     t.expect("Not running");
     t.expect("› Profile");
 
+    // A click presses what it is on (SGR mouse report, 1-based cells).
+    let screen = t.screen();
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, l)| l.contains("Help ?"))
+        .expect("the Help button");
+    let col = line[..line.find("Help ?").unwrap()].chars().count();
+    t.send(&format!("\x1b[<0;{};{}M", col + 1, row + 1));
+    t.expect("Keys");
+    t.send("x");
+    // The click left the highlight on the button; Down goes back to the first row.
+    t.send(DOWN);
+
     // Help and check boxes.
     t.send("?");
     t.expect("Keys");

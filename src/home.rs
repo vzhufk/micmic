@@ -67,6 +67,7 @@ pub fn enter() -> std::io::Result<()> {
     let mut out = std::io::stdout().lock();
     ACTIVE.store(true, Ordering::SeqCst);
     write!(out, "\x1b[?1049h\x1b[?25l\x1b[H\x1b[2J")?;
+    crossterm::execute!(out, crossterm::event::EnableMouseCapture)?;
     out.flush()?;
     if let Ok(mut t) = TERM.lock() {
         *t = Some(Terminal::new(CrosstermBackend::new(std::io::stdout()))?);
@@ -84,6 +85,9 @@ pub fn restore() {
     let mut out = std::io::stdout().lock();
     let entered = ACTIVE.swap(false, Ordering::SeqCst);
     if std::io::stdout().is_terminal() {
+        if entered {
+            let _ = crossterm::execute!(out, crossterm::event::DisableMouseCapture);
+        }
         let _ = write!(out, "\x1b[?25h{}", if entered { "\x1b[?1049l" } else { "" });
         let _ = out.flush();
     }
@@ -139,12 +143,23 @@ pub enum Style {
 pub struct Line {
     pub style: Style,
     pub text: String,
+    /// The entry of a list this line is, for a click.
+    pub choice: Option<usize>,
+}
+
+impl Line {
+    /// This line as entry `i` of its list.
+    pub fn at(mut self, i: usize) -> Line {
+        self.choice = Some(i);
+        self
+    }
 }
 
 fn line(style: Style, text: impl Into<String>) -> Line {
     Line {
         style,
         text: text.into(),
+        choice: None,
     }
 }
 
@@ -852,7 +867,8 @@ pub fn pick_page(title: &str, about: &str, items: &[(String, String)], cur: usiz
     for (i, (label, _)) in items.iter().enumerate() {
         let mark = if i == cur { "›" } else { " " };
         let text = ui::cut(&format!("{mark} {label}"), w);
-        body.push(Part::Text(if i == cur { selected(text) } else { plain(text) }));
+        let l = if i == cur { selected(text) } else { plain(text) };
+        body.push(Part::Text(l.at(i)));
     }
     let note = items.get(cur).map_or_else(Vec::new, |(_, detail)| {
         wrap(detail, w, 3)
@@ -1174,6 +1190,20 @@ impl Home<'_> {
             if std::mem::take(&mut self.help) {
                 continue;
             }
+            let k = match k {
+                Key::Click(x, y) => match ui::hit(x, y) {
+                    Some(ui::Hit::Row(i)) => {
+                        self.row = i;
+                        Key::Enter
+                    }
+                    Some(ui::Hit::Button(i)) => {
+                        self.row = ROWS.len() + i;
+                        Key::Enter
+                    }
+                    _ => continue,
+                },
+                k => k,
+            };
             // Enter on a button is the button's key.
             let k = match k {
                 Key::Enter | Key::Space if self.row >= ROWS.len() => self
@@ -1286,6 +1316,7 @@ impl Home<'_> {
             let Some(k) = keys::wait_for(TICK)? else {
                 continue;
             };
+            let k = ui::click(k, &mut cur);
             let a = match k {
                 Key::Left | Key::Up => {
                     cur = cli::ring(Some(cur), 3, -1);
@@ -1370,7 +1401,7 @@ impl Home<'_> {
             let Some(k) = keys::wait_for(TICK)? else {
                 continue;
             };
-            match k {
+            match ui::click(k, &mut cur) {
                 Key::Up | Key::Left => cur = cli::ring(Some(cur), items.len(), -1),
                 Key::Down | Key::Right => cur = cli::ring(Some(cur), items.len(), 1),
                 Key::Enter | Key::Space if !items.is_empty() => return Ok(Some(cur)),
@@ -1926,6 +1957,17 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
         };
         notice.clear();
         let key = match key {
+            Key::Click(x, y) => match ui::hit(x, y) {
+                Some(ui::Hit::Button(i)) => {
+                    at = i;
+                    Key::Char(RUN_ACTIONS[i].1)
+                }
+                Some(ui::Hit::Choice(i @ 0..=9)) => Key::Char(char::from(b'0' + i as u8)),
+                _ => continue,
+            },
+            k => k,
+        };
+        let key = match key {
             Key::Left | Key::Right => {
                 at = cli::ring(Some(at), RUN_ACTIONS.len(), if key == Key::Left { -1 } else { 1 });
                 continue;
@@ -2147,11 +2189,12 @@ pub fn run_page(n: &RunNow, at: usize, w: usize) -> Page {
         tone = Tone::Good;
         body = vec![text(dim("* fits your voice, > in use"))];
         for (i, l) in lines.iter().enumerate() {
-            body.push(text(if i == *cur {
+            let l = if i == *cur {
                 selected(l.clone())
             } else {
                 plain(l.clone())
-            }));
+            };
+            body.push(text(l.at(i)));
         }
     }
     let mut msg = n.notice.clone();

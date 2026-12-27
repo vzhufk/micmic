@@ -61,6 +61,7 @@ impl Step {
             })
             .collect();
         vec![Line {
+            choice: None,
             style: Style::Dim,
             text: parts.join(" ─ "),
         }]
@@ -178,7 +179,11 @@ pub fn verify(s: Option<&Status>, c: &Control, saved_at: u64) -> Result<String, 
 }
 
 fn body(text: &str, style: Style, w: usize) -> impl Iterator<Item = Line> {
-    wrap(text, w, 8).into_iter().map(move |text| Line { style, text })
+    wrap(text, w, 8).into_iter().map(move |text| Line {
+        style,
+        text,
+        choice: None,
+    })
 }
 
 fn width() -> usize {
@@ -265,7 +270,8 @@ pub fn mic_lines(mics: &[String], levels: &[f32], cur: usize, note: &str, w: usi
     v.push(plain(""));
     let item = |i: usize, text: String| {
         let text = format!("{} {text}", if i == cur { "›" } else { " " });
-        if i == cur { selected(text) } else { plain(text) }
+        let l = if i == cur { selected(text) } else { plain(text) };
+        l.at(i)
     };
     v.push(item(0, "Automatic (recommended)".into()));
     // The mark, the name, the bar and its word.
@@ -452,6 +458,7 @@ fn ask(step: Step) -> Res<Press> {
         if ui::scrolled(k, &mut scroll, max) {
             continue;
         }
+        let k = ui::click(k, &mut cur);
         match press(step, k, cur, 3) {
             Press::Move(to) => cur = to,
             Press::Stay => {}
@@ -506,6 +513,7 @@ fn driver(host: &cpal::Host) -> Res<bool> {
         if ui::scrolled(k, &mut scroll, max) {
             continue;
         }
+        let k = ui::click(k, &mut cur);
         match press(Step::Driver, k, cur, 2) {
             Press::Move(to) => cur = to,
             Press::Recheck => {
@@ -539,7 +547,7 @@ fn mic(host: &cpal::Host, c: &mut Control) -> Res<bool> {
         let mut chosen = None;
         let mut leave = false;
         let note = "Bars stay empty? Check the mic is not muted and this terminal may use it.";
-        let mut on_key = |k: Key, cur: &mut usize| match press(Step::Mic, k, *cur, len) {
+        let mut on_key = |k: Key, cur: &mut usize| match press(Step::Mic, ui::click(k, cur), *cur, len) {
             Press::Move(to) => {
                 *cur = to;
                 false
@@ -718,6 +726,7 @@ fn finish(store: &Store, c: &Control, login: bool) -> Res<End> {
             if ui::scrolled(k, &mut scroll, max) {
                 continue;
             }
+            let k = ui::click(k, &mut cur);
             let again = r.is_err() && matches!(k, Key::Enter | Key::Space) && cur == 0;
             match k {
                 _ if again => break,

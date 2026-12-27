@@ -135,6 +135,8 @@ The top always says whether micmic is live, whether it starts at login (or why i
 4. **Save & run:** `s` saves and makes sure micmic runs in the background with it; a running micmic picks it up within a second, and the top shows it. Unsaved changes are marked; `q` asks before dropping them.
 5. **Every day:** Enter on **At login** starts micmic in the background at every login. `x` stops it. Closing the home screen leaves it running.
 
+You can also click settings, buttons and list entries with the mouse (to select text, hold Option or Shift).
+
 The same, one command at a time:
 ```
 micmic doctor                 # guided: record once, hear the fix, apply it

@@ -140,6 +140,20 @@ The background run (`micmic run --background`) has no window and never plays to 
 
 `micmic autostart on` starts `micmic run --background` at every login: a launchd agent on macOS (restarted after a crash, not after `micmic stop`), the `Run` key on Windows (a console window may flash at login; Windows may start it a little late), `~/.config/autostart/micmic.desktop` on Linux (bare window managers may not read it). `micmic autostart` says whether it is on and will really start (the program is still there and the system has not switched it off; `autostart on` fixes both); `micmic autostart off` removes it and leaves a running micmic alone. There is no tray icon. On macOS, if callers hear nothing, allow the microphone in System Settings > Privacy & Security. A login item written by an earlier micmic at the same path is brought up to date by `micmic start`, `micmic status` or the home screen (on macOS its running job is replaced too). To run a newly installed version: `micmic stop`, then `micmic start`.
 
+### Learn from your calls (optional)
+
+```
+micmic adaptive on            # off until you do this
+micmic adaptive status        # how much it has heard, and what it suggests
+micmic adaptive accept        # apply the suggestion (`micmic doctor --undo` goes back)
+micmic adaptive use always    # or: follow it in small steps (`use suggest` stops that)
+micmic adaptive off           # stop; `reset` forgets what was learned
+```
+
+While micmic runs in the background (`micmic start`), it measures the raw voice on the mic in use, 30 seconds at a time. **Only numbers are saved** (level, noise, tone, sharp "s", pops, pitch, per day), in the config folder under `adaptive/`. Audio is never written to disk or sent anywhere. Nothing is learned while micmic is muted or bypassed, or from quiet, clipped or noisy stretches.
+
+After about two minutes of clear talking it saves a profile named **Adaptive**, built from your own settings plus the doctor's small fixes, recent days counting more. Nothing changes until you accept it. To keep a version, accept it and run `micmic profile save NAME`, or `micmic profile export Adaptive`. Changing your settings yourself makes it start learning again from those. Mic mute inside a call app is not visible to micmic, and with speakers instead of headphones the mic also hears the other side.
+
 ### Tuning
 Settings apply live: change them from a second terminal while `micmic run` is on.
 ```

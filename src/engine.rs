@@ -284,6 +284,17 @@ pub struct Shared {
     /// times a mic's backlog was thrown away. Counted over the whole run.
     pub underruns: AtomicU64,
     pub skips: AtomicU64,
+    /// `adaptive`: copy the mic in use into its tap.
+    pub learning: AtomicBool,
+    /// The taps of the streams opened last, until the learner takes them.
+    taps: Mutex<Option<Vec<Tap>>>,
+}
+
+/// The raw audio of one running mic (at the output rate), for `adaptive`.
+pub struct Tap {
+    pub name: String,
+    pub sr: f32,
+    pub rx: HeapCons<f32>,
 }
 
 impl Shared {
@@ -297,7 +308,13 @@ impl Shared {
             stream_failed: Arc::new(AtomicBool::new(false)),
             underruns: AtomicU64::new(0),
             skips: AtomicU64::new(0),
+            learning: AtomicBool::new(false),
+            taps: Mutex::new(None),
         })
+    }
+
+    pub fn take_taps(&self) -> Option<Vec<Tap>> {
+        self.taps.lock().ok()?.take()
     }
 
     pub fn control(&self) -> Control {
@@ -411,6 +428,22 @@ pub fn start(shared: &Arc<Shared>, mics: Vec<MicDev>, out: Device) -> Res<Runnin
     let (params_id, prx, first) = shared.register_params();
     let mut mixer = Mixer::new(Source::Live(cons), map, sr as f32, first, Some(shared.clone()));
     mixer.params_rx = Some(prx);
+    let taps = mics
+        .iter()
+        .map(|m| {
+            // Room for a few seconds, should the reader be busy.
+            let (tx, rx) = HeapRb::<f32>::new(4 * sr as usize).split();
+            mixer.tap.push(tx);
+            Tap {
+                name: m.name.clone(),
+                sr: sr as f32,
+                rx,
+            }
+        })
+        .collect();
+    if let Ok(mut t) = shared.taps.lock() {
+        *t = Some(taps);
+    }
     // Built before the output stream so an error below still unregisters.
     let mut run = Running {
         _streams: Vec::new(),
@@ -779,6 +812,9 @@ struct Mixer {
     params_rx: Option<HeapCons<Params>>,
     /// Live only: meters and the mute switch.
     shared: Option<Arc<Shared>>,
+    /// Live only: one ring per mic for `adaptive`, and the mic in use last block.
+    tap: Vec<HeapProd<f32>>,
+    heard: usize,
 }
 
 impl Mixer {
@@ -816,6 +852,8 @@ impl Mixer {
             params,
             params_rx: None,
             shared,
+            tap: Vec::new(),
+            heard: 0,
         }
     }
 
@@ -895,6 +933,19 @@ impl Mixer {
             }
         }
 
+        // The raw mic in use, for `adaptive`: whole blocks only, never while muted or
+        // bypassed. A full ring drops samples; nothing here waits.
+        if got == frames
+            && !self.params.bypass
+            && self
+                .shared
+                .as_ref()
+                .is_some_and(|s| s.learning.load(Ordering::Relaxed) && s.playback.load(Ordering::Relaxed))
+            && let Some(tx) = self.tap.get_mut(self.heard)
+        {
+            tx.push_slice(&self.bufs[self.heard]);
+        }
+
         // Per-mic notch filters, then each mic's own voice chain. Every mic runs, heard
         // or not, so a switch to another mic finds its chain already settled.
         let mut solo = None;
@@ -931,6 +982,7 @@ impl Mixer {
             (0..n).find(|&i| self.map[i] == self.params.fixed).unwrap_or(0)
         };
         let blend = self.params.blend && n > 1;
+        self.heard = active;
 
         self.mono.clear();
         if blend {
@@ -1105,6 +1157,14 @@ mod tests {
         c.mics[1].voice = true;
         c.mics[1].settings.denoise.mode = crate::dsp::denoise::Mode::Spectral;
         let (mut m, mut prods, shared) = test_mixer(2, c);
+        // The tap for `adaptive`, never read: it fills up and must stay harmless.
+        let mut taps = Vec::new();
+        for _ in 0..2 {
+            let (tx, rx) = HeapRb::<f32>::new(4800).split();
+            m.tap.push(tx);
+            taps.push(rx);
+        }
+        shared.learning.store(true, Ordering::Relaxed);
         let tone: Vec<f32> = (0..480).map(|i| 0.1 * (i as f32 * 0.05).sin()).collect();
         let mut run = |m: &mut Mixer| {
             for p in prods.iter_mut() {
@@ -1138,6 +1198,7 @@ mod tests {
             0,
             "allocated on settings change"
         );
+        assert!(taps.iter().any(|t| t.occupied_len() > 0), "nothing was tapped");
         assert_eq!(m.params.settings.hpf_hz, 100.0);
 
         // The input callback's resampler, into its preallocated buffer.
@@ -1152,6 +1213,34 @@ mod tests {
             0,
             "allocated while resampling"
         );
+    }
+
+    #[test]
+    fn the_tap_takes_the_raw_mic_and_nothing_while_off_muted_or_bypassed() {
+        let (mut m, mut prods, shared) = test_mixer(1, Control::default());
+        let (tx, mut rx) = HeapRb::<f32>::new(4800).split();
+        m.tap.push(tx);
+        let mut run = |m: &mut Mixer| {
+            prods[0].push_slice(&[0.25; 480]);
+            m.block(480);
+        };
+        run(&mut m);
+        assert_eq!(rx.occupied_len(), 0, "off");
+        shared.learning.store(true, Ordering::Relaxed);
+        shared.playback.store(false, Ordering::Relaxed);
+        run(&mut m);
+        assert_eq!(rx.occupied_len(), 0, "muted");
+        shared.playback.store(true, Ordering::Relaxed);
+        shared.set_control(Control {
+            bypass: true,
+            ..Default::default()
+        });
+        run(&mut m);
+        assert_eq!(rx.occupied_len(), 0, "bypassed");
+        shared.set_control(Control::default());
+        run(&mut m);
+        assert_eq!(rx.occupied_len(), 480);
+        assert_eq!(rx.try_pop(), Some(0.25), "before any processing");
     }
 
     /// Overlay: a mic without a chain waits for one whose noise suppression is late.

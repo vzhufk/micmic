@@ -1174,15 +1174,15 @@ pub fn measures_json(x: &Measures) -> Value {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::f32::consts::TAU;
 
-    const SR: f32 = 48000.0;
+    pub(crate) const SR: f32 = 48000.0;
 
     /// A buzzy "voice": harmonics of `f0` with a speech-like 6 dB/octave roll-off,
     /// talking in 1.5 s phrases with 0.5 s pauses, over faint noise.
-    fn voice(f0: f32, secs: f32, hum: Option<f32>) -> Vec<f32> {
+    pub(crate) fn voice(f0: f32, secs: f32, hum: Option<f32>) -> Vec<f32> {
         let mut seed = 3u32;
         let mut phase = 0.0f64;
         (0..(SR * secs) as usize)

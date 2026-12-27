@@ -793,7 +793,7 @@ pub mod tests {
                 ("Output", "Automatic (BlackHole 2ch)".into()),
                 ("At login", "On".into()),
             ],
-            buttons: crate::home::actions(false),
+            buttons: crate::home::actions(false, None),
             cur: 0,
             about: "What callers hear. * fits your voice.".into(),
             keys: crate::home::HOME_KEYS,

@@ -120,7 +120,7 @@ Type `micmic` in a terminal. The home screen is the main way to use it:
    Light touch: low cut, gentle expander and compressor, no tone change. A
    clean starting point.
 
-  Save & run s    Tune my voice t    Listen h    Mute m
+  Save & run s    Tune my voice t    Hear myself h    Mute m
   Stop x    Check c    Setup w    Help ?    Quit q
 
  ↑/↓ move  ←/→ buttons  Enter choose  Esc quit  ? help
@@ -131,7 +131,7 @@ The top always says whether micmic is live, whether it starts at login (or why i
 
 1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
 2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).
-3. **Hear it:** `h` plays your picks to your headphones (never speakers) in that window: ←/→ switches profile, Space or Enter switches between the raw mic and the profile, ↑/↓ goes to the mic row (←/→ or `i` changes it), Esc goes back. Callers keep getting what is saved meanwhile.
+3. **Hear yourself:** `h` (**Hear myself**) is a switch: it plays your picks to your headphones (never speakers) while you stay on the home screen, and `h` again stops. `b` (**Raw mic**) flips between the raw mic and your profile, so you hear what changes; changing the profile or mic is heard at once. Callers keep getting what is saved.
 4. **Save & run:** `s` saves and makes sure micmic runs in the background with it; a running micmic picks it up within a second, and the top shows it. Unsaved changes are marked; `q` asks before dropping them.
 5. **Every day:** Enter on **At login** starts micmic in the background at every login. `x` stops it. Closing the home screen leaves it running.
 

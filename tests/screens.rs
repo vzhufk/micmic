@@ -153,17 +153,15 @@ fn the_home_screen_changes_saves_listens_and_stops() {
 
     // Hear the draft on headphones: nothing is saved and nothing starts.
     t.send("h");
-    t.expect("Hear it on which headphones?");
-    t.send(ENTER);
-    t.expect("Listening on Sim Headphones");
+    t.expect("You hear yourself on Sim Headphones");
     assert!(wait("sound", || (s.played(PHONES).len() > 9600).then_some(())).is_some());
     assert!(s.played(CABLE).is_empty() && s.status().is_null());
-    t.send(" ");
-    t.expect("RAW MIC");
-    t.send("\x1b[C");
-    t.send("i");
-    t.send(ESC);
-    t.expect("Save & run saves what you picked");
+    t.send("b");
+    t.expect("You hear the raw mic");
+    t.send("b");
+    t.expect("You hear your profile");
+    t.send("h");
+    t.expect("You no longer hear yourself");
 
     // Save and run.
     t.send("s");

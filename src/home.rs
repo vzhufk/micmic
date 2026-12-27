@@ -618,12 +618,23 @@ pub const HOME_KEYS: &str = "↑/↓ move  ←/→ buttons  Enter choose  Esc qu
 const ACTIONS: [char; 9] = ['s', 't', 'h', 'm', 'x', 'c', 'w', '?', 'q'];
 
 /// The action buttons of the home screen.
-pub fn actions(muted: bool) -> Vec<Button> {
+/// `raw`: whether the raw mic is heard, `None` while not hearing yourself.
+pub fn actions(muted: bool, raw: Option<bool>) -> Vec<Button> {
+    let hear = if raw.is_some() {
+        "Stop hearing"
+    } else {
+        "Hear myself"
+    };
+    let effects = if raw == Some(true) {
+        "Effects on"
+    } else {
+        "Raw mic"
+    };
     let mute = if muted { "Unmute" } else { "Mute" };
-    let labels = [
+    let mut labels = vec![
         "Save & run",
         "Tune my voice",
-        "Listen",
+        hear,
         mute,
         "Stop",
         "Check",
@@ -631,17 +642,23 @@ pub fn actions(muted: bool) -> Vec<Button> {
         "Help",
         "Quit",
     ];
+    let mut keys = ACTIONS.to_vec();
+    if raw.is_some() {
+        labels.insert(3, effects);
+        keys.insert(3, 'b');
+    }
     labels
         .into_iter()
-        .zip(ACTIONS)
+        .zip(keys)
         .map(|(l, k)| button(l, Some(k)))
         .collect()
 }
 
 /// Where the highlight goes: the rows one below the other, then the buttons as one
 /// line of their own, which ←/→ walk along.
-pub fn step(cur: usize, k: Key) -> usize {
-    let (rows, n) = (ROWS.len(), ACTIONS.len());
+/// `n`: how many buttons there are.
+pub fn step(cur: usize, k: Key, n: usize) -> usize {
+    let rows = ROWS.len();
     let on_button = cur >= rows;
     match k {
         Key::Up if on_button => rows - 1,
@@ -657,12 +674,12 @@ pub fn step(cur: usize, k: Key) -> usize {
 
 /// The `?` box.
 pub const HELP: &[&str] = &[
-    "Arrows move, Enter picks, Esc back.",
-    "Buttons also have a letter:",
+    "Arrows, Enter, Esc. Or a letter:",
     "",
     "s  save, run in the background",
     "t  tune my voice: record, improve",
-    "h  listen on headphones first",
+    "h  hear myself on headphones, on/off",
+    "b  raw mic or effects, to compare",
     "m  mute or unmute (callers hear silence)",
     "x  stop micmic",
     "c  check everything is in place",
@@ -877,6 +894,7 @@ struct Home<'a> {
     devices_at: Instant,
     /// Headphones last listened on.
     phones: Option<String>,
+    hearing: Option<Hearing>,
 }
 
 /// `micmic` in a terminal: the home screen. Leaves the background run as it is.
@@ -900,6 +918,7 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         worn: Vec::new(),
         devices_at: Instant::now(),
         phones: None,
+        hearing: None,
     };
     let first_run = !store.config_path().exists();
     h.refresh_devices();
@@ -953,6 +972,7 @@ impl Home<'_> {
 
     /// The step-by-step setup, then this screen with what came of it.
     fn setup(&mut self) -> Res<()> {
+        self.hearing = None;
         let r = wizard::run(self.host, self.store);
         self.refresh_devices();
         self.load();
@@ -1024,6 +1044,7 @@ impl Home<'_> {
         if !self.dirty() && crate::mtime(self.store) != self.seen {
             self.load();
         }
+        self.follow_draft();
     }
 
     /// The path the draft would take, for while nothing runs.
@@ -1051,6 +1072,11 @@ impl Home<'_> {
         }
     }
 
+    fn buttons(&self) -> Vec<Button> {
+        let raw = self.hearing.as_ref().map(|h| h.control.bypass);
+        actions(self.draft.muted, raw)
+    }
+
     fn view(&self) -> HomeView {
         let now = service::now();
         let c = &self.draft;
@@ -1075,6 +1101,19 @@ impl Home<'_> {
                 None => "Unknown".into(),
             },
         ];
+        if let Some(h) = &self.hearing {
+            let what = if h.control.bypass {
+                "the raw mic"
+            } else {
+                "your profile"
+            };
+            playing
+                .notes
+                .insert(0, format!("\u{266a} You hear {what} on {}.", h.control.out));
+            if let Some((_, in_db, ..)) = meter(&h.shared) {
+                playing.level = Some(in_db);
+            }
+        }
         let mut about = ROW_HELP.get(self.row).copied().unwrap_or_default().to_string();
         if self.row == 0
             && c.voice
@@ -1089,7 +1128,7 @@ impl Home<'_> {
             sentence: playing.sentence,
             notes: playing.notes,
             rows: ROWS.into_iter().zip(values).collect(),
-            buttons: actions(c.muted),
+            buttons: self.buttons(),
             cur: self.row,
             about,
             keys: HOME_KEYS,
@@ -1137,9 +1176,11 @@ impl Home<'_> {
             }
             // Enter on a button is the button's key.
             let k = match k {
-                Key::Enter | Key::Space if self.row >= ROWS.len() => {
-                    Key::Char(ACTIONS[self.row - ROWS.len()])
-                }
+                Key::Enter | Key::Space if self.row >= ROWS.len() => self
+                    .buttons()
+                    .get(self.row - ROWS.len())
+                    .and_then(|b| b.key)
+                    .map_or(k, Key::Char),
                 k => k,
             };
             if self.act(k)? {
@@ -1158,11 +1199,12 @@ impl Home<'_> {
                     self.setup()?;
                 }
             }
-            Key::Up | Key::Down | Key::Left => self.row = step(self.row, k),
-            Key::Right if self.row >= ROWS.len() => self.row = step(self.row, k),
+            Key::Up | Key::Down | Key::Left => self.row = step(self.row, k, self.buttons().len()),
+            Key::Right if self.row >= ROWS.len() => self.row = step(self.row, k, self.buttons().len()),
             Key::Enter | Key::Right => self.change()?,
             Key::Char('m') => self.mute(),
             Key::Char('h') => self.hear()?,
+            Key::Char('b') => self.raw()?,
             Key::Char('t') => self.tune()?,
             Key::Char('s') => {
                 self.save();
@@ -1202,7 +1244,9 @@ impl Home<'_> {
                 plain::Typed::Back => Key::Quit,
                 plain::Typed::Enter => continue,
                 plain::Typed::Other => match line.chars().next() {
-                    Some(c) if line.len() == 1 && ACTIONS.contains(&c) && c != '?' => Key::Char(c),
+                    Some(c) if line.len() == 1 && (ACTIONS.contains(&c) || c == 'b') && c != '?' => {
+                        Key::Char(c)
+                    }
                     _ => {
                         println!("Not in the list.");
                         continue;
@@ -1616,6 +1660,7 @@ impl Home<'_> {
             return Ok(());
         }
         let before = self.store.load_control();
+        self.hearing = None;
         if !plain::on() {
             restore();
         }
@@ -1652,229 +1697,125 @@ impl Home<'_> {
         Ok(())
     }
 
-    /// Pick headphones, then hear the draft on them.
+    /// The "Hear myself" switch: play the draft to headphones, or stop.
     fn hear(&mut self) -> Res<()> {
+        if self.hearing.take().is_some() {
+            self.msg = "You no longer hear yourself.".into();
+            return Ok(());
+        }
         self.refresh_devices();
         let phones = devices::headphones(&self.outs, &self.worn);
         if phones.is_empty() {
-            self.msg = "No headphones found. Plug some in, then choose Listen. (Not speakers: they feed back into the mic.)".into();
+            self.msg = "No headphones found. Plug some in, then choose Hear myself. (Not speakers: they feed back into the mic.)".into();
             return Ok(());
         }
-        let items: Vec<Item> = phones
-            .iter()
-            .map(|n| Item {
-                label: n.clone(),
-                detail: "Headphones only: speakers feed back into the mic.".into(),
-            })
-            .collect();
         let cur = self
             .phones
             .as_ref()
             .and_then(|p| phones.iter().position(|n| n == p))
             .unwrap_or(0);
-        let Some(i) = self.pick(
-            "Hear it on which headphones?",
-            "Headphones only: speakers feed back into the mic.",
-            &items,
-            cur,
-        )?
-        else {
-            return Ok(());
+        let i = if phones.len() == 1 {
+            0
+        } else {
+            let items: Vec<Item> = phones
+                .iter()
+                .map(|n| Item {
+                    label: n.clone(),
+                    detail: "Headphones only: speakers feed back into the mic.".into(),
+                })
+                .collect();
+            let Some(i) = self.pick(
+                "Hear it on which headphones?",
+                "Headphones only: speakers feed back into the mic.",
+                &items,
+                cur,
+            )?
+            else {
+                return Ok(());
+            };
+            i
         };
         self.phones = Some(phones[i].clone());
-        self.preview(&phones[i])
+        self.start_hearing(&phones[i], false);
+        Ok(())
     }
 
-    /// Play the draft to `phones` in this process until Esc.
-    fn preview(&mut self, phones: &str) -> Res<()> {
-        let mut bypass = false;
-        let mut note = String::new();
-        // The highlighted row: profile, mic, back.
-        let mut row = 0;
-        'open: loop {
-            let c = preview_control(&self.draft, phones, bypass);
-            let (chosen, missing) = crate::mic_devs(self.host, &c);
-            if chosen.is_empty() {
-                self.msg = "None of the chosen mics is connected.".into();
-                return Ok(());
+    /// Switch between the raw mic and the profile, turning the listening on first.
+    fn raw(&mut self) -> Res<()> {
+        let bypass = match &self.hearing {
+            Some(h) => !h.control.bypass,
+            None => {
+                self.hear()?;
+                true
             }
-            if !missing.is_empty() {
-                note = format!("Not connected: {}.", missing.join(", "));
-            }
-            let outs = outputs(self.host);
-            let Some((_, dev)) = outs.iter().find(|(n, _)| n == phones) else {
-                self.msg = format!("{phones} is not connected.");
-                return Ok(());
-            };
-            let shared = Shared::new(c, true);
-            let run = match engine::start(&shared, chosen, dev.clone()) {
-                Ok(r) => r,
-                Err(e) => {
-                    self.msg = format!("Could not play to {phones}: {e}");
-                    return Ok(());
-                }
-            };
-            loop {
-                self.status = service::status(self.store);
-                if !plain::on() {
-                    show_page(&self.preview_page(&shared, phones, bypass, row, &note));
-                }
-                if shared.stream_failed.load(Ordering::Relaxed) {
-                    note = "A device stopped; opening again.".into();
-                    drop(run);
-                    std::thread::sleep(Duration::from_millis(500));
-                    continue 'open;
-                }
-                let k = if plain::on() {
-                    self.plain_listen(&shared, phones, bypass, &std::mem::take(&mut note))
-                } else {
-                    let Some(k) = keys::wait_for(TICK)? else {
-                        continue;
-                    };
-                    k
-                };
-                let names = mic_names(&self.draft);
-                // Arrows and Enter do what the letters do.
-                let k = match (k, row) {
-                    (Key::Up | Key::Down, _) => {
-                        row = cli::ring(Some(row), 3, if k == Key::Up { -1 } else { 1 });
-                        continue;
-                    }
-                    (Key::Left | Key::Right | Key::Enter, 1) => Key::Char('i'),
-                    (Key::Enter, 2) => Key::Quit,
-                    (k, _) => k,
-                };
-                match k {
-                    Key::Quit | Key::Char('q') => {
-                        drop(run);
-                        self.msg = if self.dirty() {
-                            "Back. Save & run saves what you picked; callers get it then.".into()
-                        } else {
-                            "Back from listening.".into()
-                        };
-                        return Ok(());
-                    }
-                    Key::Left | Key::Right | Key::Char('n' | 'p') => {
-                        let step = if matches!(k, Key::Left | Key::Char('p')) {
-                            -1
-                        } else {
-                            1
-                        };
-                        let i = cli::ring(self.profile_index(), self.picks.len(), step);
-                        if self.choose_profile(i).is_some() {
-                            bypass = false;
-                        }
-                        note = std::mem::take(&mut self.msg);
-                    }
-                    Key::Space | Key::Enter | Key::Char('b') => {
-                        bypass = !bypass;
-                        note = if bypass {
-                            "Raw mic: no processing, to compare. Space turns the profile back on.".into()
-                        } else {
-                            "Profile on.".into()
-                        };
-                    }
-                    Key::Char('i') => {
-                        let next = next_mic(&self.draft, &self.inputs);
-                        note = match put_mic(&mut self.draft, next.as_deref()) {
-                            Ok(()) => {
-                                format!("Mic: {}.", next.as_deref().unwrap_or("automatic, the clearest"))
-                            }
-                            Err(e) => e,
-                        };
-                    }
-                    _ => continue,
-                }
-                if mic_names(&self.draft) != names {
-                    drop(run);
-                    continue 'open;
-                }
-                shared.set_control(preview_control(&self.draft, phones, bypass));
-            }
-        }
-    }
-
-    /// The listening screen as lines and a numbered menu; the answer as the key
-    /// that does it on the drawn screen.
-    fn plain_listen(&self, shared: &Shared, phones: &str, bypass: bool, note: &str) -> Key {
-        println!("\nListening on {phones}. Only you hear this.");
-        if !note.is_empty() {
-            println!("{note}");
-        }
-        let (mic, in_db, _, out_db) = meter(shared).unwrap_or_default();
-        let voice = if bypass {
-            "raw mic, no processing".to_string()
-        } else {
-            profile_text(self.store, &self.draft, &self.picks)
         };
-        println!("Profile: {voice}. Mic: {mic}.");
-        println!(
-            "Your mic: {}. You hear: {}.",
-            plain::level(in_db),
-            plain::level(out_db)
-        );
-        let items = [
-            "Raw mic on or off",
-            "Next profile",
-            "Previous profile",
-            "Next mic",
-            "Say the levels again",
-        ]
-        .map(String::from);
-        match plain::menu(&items, "Back to the home screen (keeps your picks)", Some(4)) {
-            Some(0) => Key::Space,
-            Some(1) => Key::Right,
-            Some(2) => Key::Left,
-            Some(3) => Key::Char('i'),
-            Some(_) => Key::Up,
-            None => Key::Quit,
-        }
-    }
-
-    fn preview_page(&self, shared: &Shared, phones: &str, bypass: bool, row: usize, note: &str) -> Page {
-        let w = ui::inner(term_size().0);
-        let c = &self.draft;
-        let (mic, in_db, _, out_db) = meter(shared).unwrap_or_default();
-        let voice = if bypass {
-            "RAW MIC: no processing".to_string()
-        } else {
-            profile_text(self.store, c, &self.picks)
-        };
-        let only_you = "Only you hear this. Callers keep getting what is saved (and running) until you save.";
-        let mut body: Vec<Part> = wrap(only_you, w, 3)
-            .into_iter()
-            .map(|l| Part::Text(dim(l)))
-            .collect();
-        body.push(Part::Text(plain("")));
-        let rows = [
-            format!("Profile  < {voice} >"),
-            format!("Mic      {}   now {mic}", mic_text(c, &self.inputs)),
-            "Back to the home screen".to_string(),
-        ];
-        for (i, text) in rows.into_iter().enumerate() {
-            body.push(Part::Text(if i == row {
-                selected(ui::cut(&format!("› {text}"), w))
+        if let Some(h) = &mut self.hearing {
+            h.control.bypass = bypass;
+            h.shared.set_control(h.control.clone());
+            self.msg = if bypass {
+                "You hear the raw mic. Callers are not affected.".into()
             } else {
-                plain(format!("  {text}"))
-            }));
+                "You hear your profile. Callers are not affected.".into()
+            };
         }
-        body.push(Part::Text(plain("")));
-        body.push(Part::Meter("Your mic".into(), in_db));
-        body.push(Part::Meter("You hear".into(), out_db));
-        if self.dirty() {
-            body.push(Part::Text(plain("")));
-            body.push(Part::Text(bold("● Unsaved changes: Save & run keeps them.")));
+        Ok(())
+    }
+
+    fn start_hearing(&mut self, phones: &str, bypass: bool) {
+        let control = preview_control(&self.draft, phones, bypass);
+        let (chosen, missing) = crate::mic_devs(self.host, &control);
+        if chosen.is_empty() {
+            self.msg = "None of the chosen mics is connected.".into();
+            return;
         }
-        Page {
-            right: "listening".into(),
-            title: format!("Listening on {phones}"),
-            tone: Some(Tone::Good),
-            body,
-            msg: note.to_string(),
-            keys: "↑/↓ row  ←/→ change  Enter raw mic on/off  Esc back (keeps your picks)",
-            ..Default::default()
+        let outs = outputs(self.host);
+        let Some((_, dev)) = outs.iter().find(|(n, _)| n == phones) else {
+            self.msg = format!("{phones} is not connected.");
+            return;
+        };
+        let shared = Shared::new(control.clone(), true);
+        match engine::start(&shared, chosen, dev.clone()) {
+            Ok(run) => {
+                self.msg = if missing.is_empty() {
+                    format!("You hear yourself on {phones}. Callers are not affected.")
+                } else {
+                    format!("Not connected: {}.", missing.join(", "))
+                };
+                self.hearing = Some(Hearing {
+                    _run: run,
+                    shared,
+                    control,
+                });
+            }
+            Err(e) => self.msg = format!("Could not play to {phones}: {e}"),
         }
     }
+
+    /// Keep what is heard the same as the draft.
+    fn follow_draft(&mut self) {
+        let Some(h) = &mut self.hearing else { return };
+        if h.shared.stream_failed.load(Ordering::Relaxed) {
+            self.hearing = None;
+            self.msg = "A device stopped, so you no longer hear yourself.".into();
+            return;
+        }
+        let (phones, bypass) = (h.control.out.clone(), h.control.bypass);
+        let next = preview_control(&self.draft, &phones, bypass);
+        if mic_names(&next) != mic_names(&h.control) {
+            self.hearing = None;
+            self.start_hearing(&phones, bypass);
+        } else if !same(&next, &h.control) {
+            h.shared.set_control(next.clone());
+            h.control = next;
+        }
+    }
+}
+
+/// What "Hear myself" runs; dropping it stops the sound.
+struct Hearing {
+    _run: engine::Running,
+    shared: std::sync::Arc<Shared>,
+    control: Control,
 }
 
 /// The mic in use, its level and distance above its noise, and the output level.
@@ -2384,15 +2325,19 @@ mod tests {
     #[test]
     fn arrows_reach_every_setting_and_action() {
         let rows = ROWS.len();
-        assert_eq!(step(0, Key::Down), 1);
-        assert_eq!(step(rows - 1, Key::Down), rows, "the buttons follow");
-        assert_eq!(step(rows, Key::Up), rows - 1);
-        assert_eq!(step(0, Key::Up), rows, "round to the buttons");
-        assert_eq!(step(rows + 3, Key::Down), 0);
-        assert_eq!(step(rows, Key::Right), rows + 1);
-        assert_eq!(step(rows, Key::Left), rows + ACTIONS.len() - 1);
-        assert_eq!(step(1, Key::Left), 1);
-        let keys: Vec<_> = actions(false).iter().map(|b| b.key).collect();
+        assert_eq!(step(0, Key::Down, ACTIONS.len()), 1);
+        assert_eq!(
+            step(rows - 1, Key::Down, ACTIONS.len()),
+            rows,
+            "the buttons follow"
+        );
+        assert_eq!(step(rows, Key::Up, ACTIONS.len()), rows - 1);
+        assert_eq!(step(0, Key::Up, ACTIONS.len()), rows, "round to the buttons");
+        assert_eq!(step(rows + 3, Key::Down, ACTIONS.len()), 0);
+        assert_eq!(step(rows, Key::Right, ACTIONS.len()), rows + 1);
+        assert_eq!(step(rows, Key::Left, ACTIONS.len()), rows + ACTIONS.len() - 1);
+        assert_eq!(step(1, Key::Left, ACTIONS.len()), 1);
+        let keys: Vec<_> = actions(false, None).iter().map(|b| b.key).collect();
         assert_eq!(keys, ACTIONS.map(Some));
         for k in ACTIONS {
             let help = format!("{k}  ");
@@ -2607,6 +2552,7 @@ mod gallery {
             worn: Vec::new(),
             devices_at: Instant::now(),
             phones: None,
+            hearing: None,
         };
         let v = h.view();
         print("Home, live", &|f, _| ui::home(f, &v));

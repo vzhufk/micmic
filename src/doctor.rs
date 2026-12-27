@@ -1265,7 +1265,7 @@ fn listen(name: &str, dev: &cpal::Device, take: &Take, now: &Render, proposed: &
 
 /// Write `settings` to the layer, keeping what was there for `--undo`. Returns the
 /// changes as lines.
-fn save(store: &Store, layer: &str, settings: Settings, profile: String) -> Res<Vec<String>> {
+pub(crate) fn save(store: &Store, layer: &str, settings: Settings, profile: String) -> Res<Vec<String>> {
     let mut c = store.load_control();
     let t = if layer.is_empty() {
         MIX

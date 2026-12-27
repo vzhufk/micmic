@@ -5,6 +5,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 ## [Unreleased]
 
 ### Added
+- `micmic adaptive`: off until `adaptive on`. While micmic runs in the background it measures the voice on the mic in use (numbers only, no audio saved or sent) and suggests a profile named "Adaptive"; `adaptive accept` applies it (`doctor --undo` goes back), `adaptive use always` follows it in small steps.
 - One-command install scripts: `scripts/install.sh` (macOS, Linux) and `scripts/install.ps1` (Windows, with VB-CABLE). They check SHA-256 sums.
 - `micmic status` counts gaps and skips in the mics' sound.
 

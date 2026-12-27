@@ -1,3 +1,4 @@
+mod adaptive;
 mod analyze;
 mod autostart;
 mod cli;
@@ -178,6 +179,11 @@ enum Cmd {
         #[command(subcommand)]
         cmd: cli::ProfileCmd,
     },
+    /// Learn from your calls and suggest a better profile (off until `adaptive on`).
+    Adaptive {
+        #[command(subcommand)]
+        cmd: adaptive::AdaptiveCmd,
+    },
     /// Guided tuning: check your level, read lines one at a time, hear the tested proposal
     /// against what goes out now, apply it (or copy a prompt for any AI chat).
     Doctor {
@@ -279,6 +285,7 @@ fn real_main() -> Res<()> {
             }
             cli::profile(&store, cmd)
         }
+        Cmd::Adaptive { cmd } => adaptive::run(&store, cmd),
         Cmd::Doctor { undo: true, .. } => doctor::undo(&store),
         Cmd::Doctor { mic, phones, .. } => doctor::run(
             &host,
@@ -442,6 +449,9 @@ fn real_main() -> Res<()> {
             } else if !background && tty_in {
                 let (keys, l) = (store.clone(), live.clone());
                 std::thread::spawn(move || cli::live_keys(keys, l));
+            }
+            if background {
+                adaptive::spawn(store.clone(), shared.clone());
             }
             supervise(
                 &host,

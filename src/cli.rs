@@ -591,6 +591,10 @@ pub fn options(filter: Option<&str>) -> Res<()> {
             "Per mic, for `micmic setup --mic NAME KEY=VALUE`:".to_string(),
             options::MIC,
         ),
+        (
+            "Learning from calls, set with `micmic adaptive`:".to_string(),
+            options::ADAPTIVE,
+        ),
     ];
     let mut shown = false;
     for (title, rows) in sections {

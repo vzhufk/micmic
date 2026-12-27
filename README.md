@@ -131,7 +131,7 @@ The top always says whether micmic is live, whether it starts at login (or why i
 
 1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
 2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).
-3. **Hear yourself:** `h` (**Hear myself**) is a switch: it plays your picks to your headphones (never speakers) while you stay on the home screen, and `h` again stops. `b` (**Raw mic**) flips between the raw mic and your profile, so you hear what changes; changing the profile or mic is heard at once. Callers keep getting what is saved.
+3. **Hear yourself:** `h` (**Hear myself**) is a switch: it plays your picks to your default output (headphones only, never speakers) while you stay on the home screen, and `h` again stops. `b` (**Raw mic**) flips between the raw mic and your profile, so you hear what changes; changing the profile or mic is heard at once. Callers keep getting what is saved.
 4. **Save & run:** `s` saves and makes sure micmic runs in the background with it; a running micmic picks it up within a second, and the top shows it. Unsaved changes are marked; `q` asks before dropping them.
 5. **Every day:** Enter on **At login** starts micmic in the background at every login. `x` stops it. Closing the home screen leaves it running.
 

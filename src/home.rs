@@ -1714,7 +1714,10 @@ impl Home<'_> {
             .as_ref()
             .and_then(|p| phones.iter().position(|n| n == p))
             .unwrap_or(0);
-        let i = if phones.len() == 1 {
+        let default = devices::default_output(self.host).and_then(|d| phones.iter().position(|n| *n == d));
+        let i = if let Some(i) = default {
+            i
+        } else if phones.len() == 1 {
             0
         } else {
             let items: Vec<Item> = phones
@@ -1828,13 +1831,14 @@ impl Hearing {
     }
 }
 
-/// The run panel's "Hear myself": on the first headphones found, next to what
+/// The run panel's "Hear myself": on the system output (if headphones), next to what
 /// callers get. It asks nothing: the panel has no picker.
 fn hear_run(host: &cpal::Host, control: &Control) -> Result<Hearing, String> {
     let found = outputs(host);
     let outs: Vec<String> = found.iter().map(|(n, _)| n.clone()).collect();
     let phones = devices::headphones(&outs, &devices::worn(&found));
-    let Some(phones) = phones.first() else {
+    let default = devices::default_output(host).filter(|d| phones.contains(d));
+    let Some(phones) = default.as_ref().or(phones.first()) else {
         return Err("No headphones found (speakers would feed back).".into());
     };
     let control = preview_control(control, phones, control.bypass);

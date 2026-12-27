@@ -5,7 +5,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 ## [Unreleased]
 
 ### Added
-- "Hear myself" on the home screen is a switch (`h`), with `b` for raw mic against your profile; it replaces the separate listening screen. The `micmic run` panel has the same switch.
+- "Hear myself" on the home screen is a switch (`h`), with `b` for raw mic against your profile; it replaces the separate listening screen. The `micmic run` panel has the same switch. It plays on the system's default output when that is headphones.
 - `micmic adaptive`: off until `adaptive on`. While micmic runs in the background it measures the voice on the mic in use (numbers only, no audio saved or sent) and suggests a profile named "Adaptive"; `adaptive accept` applies it (`doctor --undo` goes back), `adaptive use always` follows it in small steps.
 - First-run setup when there is no config yet (`w` on the home screen runs it again): virtual mic, mic with live levels, optional voice tune, start at login; it says "Done" only after micmic verifiably runs.
 - `micmic check`: read-only diagnostics, one line each with a fix; exit code 1 on failure. `c` on the home screen shows the same.

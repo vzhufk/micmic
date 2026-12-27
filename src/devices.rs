@@ -220,6 +220,11 @@ pub fn outputs(host: &Host) -> Vec<(String, Device)> {
         .unwrap_or_default()
 }
 
+/// The output the system plays to, by name.
+pub fn default_output(host: &Host) -> Option<String> {
+    host.default_output_device().map(|d| name_of(&d))
+}
+
 /// Exact name first, then a case-insensitive substring.
 pub fn find<'a>(list: &'a [(String, Device)], query: &str) -> Option<&'a (String, Device)> {
     if query.is_empty() {

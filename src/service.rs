@@ -446,6 +446,22 @@ fn tail(path: &Path, n: usize) -> String {
 
 // --- Start and stop ---
 
+/// Windows: keep this process's standard handles from the background run, which
+/// would else hold a script's output pipe open for as long as it lives.
+#[cfg(windows)]
+fn keep_own_pipes() {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+    for h in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: a standard handle of this process; a missing one only errs.
+        let _ = unsafe { SetHandleInformation(HANDLE(h), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+    }
+}
+
 /// Start `micmic run --background` detached from this terminal.
 fn spawn() -> Res<()> {
     use std::process::{Command, Stdio};
@@ -466,6 +482,7 @@ fn spawn() -> Res<()> {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
+        keep_own_pipes();
     }
     cmd.spawn()?;
     Ok(())

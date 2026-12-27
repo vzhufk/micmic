@@ -232,7 +232,8 @@ pub fn refresh(store: &Store) -> Res<bool> {
         return Ok(false);
     };
     let (want, named) = item(&exe, store);
-    if !stale(&have, &want, &named) {
+    let off_here = !cfg!(any(target_os = "macos", windows)) && desktop_disabled(&have);
+    if off_here || !stale(&have, &want, &named) {
         return Ok(false);
     }
     rewrite(&exe, store)?;

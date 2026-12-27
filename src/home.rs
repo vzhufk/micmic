@@ -19,6 +19,7 @@ use crate::cli::{self, Act, Pick, RunKeys};
 use crate::devices::{self, is_cable, outputs};
 use crate::engine::{self, Control, MAX_MICS, MicCfg, Res, Shared};
 use crate::keys::{self, Key};
+use crate::plain;
 use crate::profile::Profile;
 use crate::service::{self, Status};
 use crate::store::Store;
@@ -656,15 +657,15 @@ pub fn step(cur: usize, k: Key) -> usize {
 
 /// The `?` box.
 pub const HELP: &[&str] = &[
-    "Arrows move, Enter chooses, Esc goes back.",
-    "Every button also has a letter:",
+    "Arrows move, Enter picks, Esc back.",
+    "Buttons also have a letter:",
     "",
-    "s  save and run in the background",
-    "t  tune my voice: record, measure, improve",
-    "h  listen on headphones before saving",
+    "s  save, run in the background",
+    "t  tune my voice: record, improve",
+    "h  listen on headphones first",
     "m  mute or unmute (callers hear silence)",
     "x  stop micmic",
-    "c  check that everything is in place",
+    "c  check everything is in place",
     "w  setup again, step by step",
     "q  quit (micmic keeps running)",
     "",
@@ -702,6 +703,54 @@ pub fn health(s: Option<&Status>, login: Option<&Login>, now: u64) -> (Tone, Str
         None => "start at login unknown".into(),
     };
     (tone, format!("{live} · {after}"))
+}
+
+/// The home screen's words, without marks, boxes or bars.
+fn plain_status(v: &HomeView) -> Vec<String> {
+    let health = v
+        .health
+        .1
+        .trim_start_matches(['●', '○', ' '])
+        .replace(" · ", ", ");
+    let mut out = vec![format!("{health}."), v.sentence.clone()];
+    out.extend(v.notes.iter().cloned());
+    if let Some(db) = v.level {
+        out.push(format!("Your mic level: {}.", plain::level(db)));
+    }
+    if v.dirty {
+        out.push("Unsaved changes: Save and run gives them to your callers.".into());
+    }
+    out
+}
+
+/// The numbered menu: the settings (keys `1` to `4`, their row), then the actions
+/// but Help and Quit, each with the key that does it.
+fn plain_menu(v: &HomeView) -> Vec<(String, Key)> {
+    let rows = v
+        .rows
+        .iter()
+        .zip('1'..)
+        .map(|((name, value), n)| (format!("{name}: {value}"), Key::Char(n)));
+    let actions = v
+        .buttons
+        .iter()
+        .filter_map(|b| Some((b.label.clone(), b.key?)))
+        .filter(|(_, k)| !matches!(k, '?' | 'q'))
+        .map(|(l, k)| (l, Key::Char(k)));
+    rows.chain(actions).collect()
+}
+
+/// A picker's entry on one line: no columns, the mark in words.
+fn plain_item(label: &str, detail: &str) -> String {
+    let words = label.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut s = match words.strip_prefix("* ") {
+        Some(rest) => format!("{rest}, fits your voice"),
+        None => words,
+    };
+    if !detail.is_empty() {
+        s = format!("{s}. {detail}");
+    }
+    s
 }
 
 /// One entry of a picker.
@@ -861,12 +910,21 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         Ok(false) => {}
         Err(e) => h.msg = format!("Could not update the start-at-login item: {e}"),
     }
-    let guard = Guard;
-    enter()?;
-    let r = if first_run {
-        h.setup().and_then(|()| h.main())
+    let guard = if plain::on() {
+        println!("micmic {}, plain mode.", env!("CARGO_PKG_VERSION"));
+        None
     } else {
-        h.main()
+        let g = Guard;
+        enter()?;
+        Some(g)
+    };
+    let main = |h: &mut Home| {
+        if plain::on() { h.plain_main() } else { h.main() }
+    };
+    let r = if first_run {
+        h.setup().and_then(|()| main(&mut h))
+    } else {
+        main(&mut h)
     };
     drop(guard);
     match service::status(store) {
@@ -906,9 +964,25 @@ impl Home<'_> {
     /// What `micmic check` says, until a key.
     fn check(&mut self) -> Res<()> {
         let items = crate::check::report(&crate::check::gather(self.host, self.store));
+        if plain::on() {
+            for i in &items {
+                println!("{}", i.line());
+            }
+            return Ok(());
+        }
+        let mut scroll = 0;
         loop {
-            show_page(&check_page(&items, ui::inner(term_size().0)));
-            if keys::wait_for(TICK)?.is_some() {
+            let mut p = check_page(&items, ui::inner(term_size().0));
+            p.scroll = scroll;
+            let (w, h) = term_size();
+            let max = ui::overflow(&p, w, h);
+            if max > 0 {
+                p.keys = "↑/↓ scroll  any other key back";
+            }
+            show_page(&p);
+            if let Some(k) = keys::wait_for(TICK)?
+                && !ui::scrolled(k, &mut scroll, max)
+            {
                 return Ok(());
             }
         }
@@ -1038,7 +1112,11 @@ impl Home<'_> {
     /// Show `msg` at once (before something slow).
     fn say_now(&mut self, msg: &str) {
         self.msg = msg.to_string();
-        self.show();
+        if plain::on() {
+            println!("{msg}");
+        } else {
+            self.show();
+        }
     }
 
     fn main(&mut self) -> Res<()> {
@@ -1058,32 +1136,98 @@ impl Home<'_> {
                 }
                 k => k,
             };
-            match k {
-                Key::Char('?') => self.help = true,
-                Key::Char('c') => self.check()?,
-                Key::Char('w') => {
-                    if self.settle_first("Set up with unsaved changes?")? {
-                        self.setup()?;
+            if self.act(k)? {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Do what a key of the home screen asks for. True to close it.
+    fn act(&mut self, k: Key) -> Res<bool> {
+        match k {
+            Key::Char('?') => self.help = true,
+            Key::Char('c') => self.check()?,
+            Key::Char('w') => {
+                if self.settle_first("Set up with unsaved changes?")? {
+                    self.setup()?;
+                }
+            }
+            Key::Up | Key::Down | Key::Left => self.row = step(self.row, k),
+            Key::Right if self.row >= ROWS.len() => self.row = step(self.row, k),
+            Key::Enter | Key::Right => self.change()?,
+            Key::Char('m') => self.mute(),
+            Key::Char('h') => self.hear()?,
+            Key::Char('t') => self.tune()?,
+            Key::Char('s') => {
+                self.save();
+            }
+            Key::Char('x') => self.stop(),
+            Key::Char('q') | Key::Quit => return self.leave(),
+            _ => {}
+        }
+        Ok(false)
+    }
+
+    /// The home screen as lines and a numbered menu (`plain`): the settings, then
+    /// the actions, in the order of the buttons. Their letters work too.
+    fn plain_main(&mut self) -> Res<()> {
+        loop {
+            self.tick();
+            let v = self.view();
+            println!();
+            for l in plain_status(&v) {
+                println!("{l}");
+            }
+            let msg = std::mem::take(&mut self.msg);
+            if !msg.is_empty() {
+                println!("{msg}");
+            }
+            let items = plain_menu(&v);
+            for (i, (label, _)) in items.iter().enumerate() {
+                println!("{}. {label}", i + 1);
+            }
+            println!("0. Quit");
+            let Some(line) = plain::read("Type a number, then Enter (Enter alone: read the status again)")
+            else {
+                return Ok(());
+            };
+            let k = match plain::parse(&line, items.len()) {
+                plain::Typed::Nth(i) => items[i].1,
+                plain::Typed::Back => Key::Quit,
+                plain::Typed::Enter => continue,
+                plain::Typed::Other => match line.chars().next() {
+                    Some(c) if line.len() == 1 && ACTIONS.contains(&c) && c != '?' => Key::Char(c),
+                    _ => {
+                        println!("Not in the list.");
+                        continue;
                     }
+                },
+            };
+            // A setting is picked by putting the highlight on its row.
+            let k = match k {
+                Key::Char(n @ '1'..='4') => {
+                    self.row = n as usize - '1' as usize;
+                    Key::Enter
                 }
-                Key::Up | Key::Down | Key::Left => self.row = step(self.row, k),
-                Key::Right if self.row >= ROWS.len() => self.row = step(self.row, k),
-                Key::Enter | Key::Right => self.change()?,
-                Key::Char('m') => self.mute(),
-                Key::Char('h') => self.hear()?,
-                Key::Char('t') => self.tune()?,
-                Key::Char('s') => {
-                    self.save();
-                }
-                Key::Char('x') => self.stop(),
-                Key::Char('q') | Key::Quit if self.leave()? => return Ok(()),
-                _ => {}
+                k => k,
+            };
+            if self.act(k)? {
+                return Ok(());
             }
         }
     }
 
     /// Ask with buttons until one is chosen (arrows and Enter, or s, d, Esc).
     fn ask(&mut self, question: &str) -> Res<Answer> {
+        if plain::on() {
+            println!("{question}");
+            let items = ["Save", "Discard the changes"].map(String::from);
+            return Ok(match plain::menu(&items, "Go back", None) {
+                Some(0) => Answer::Save,
+                Some(_) => Answer::Discard,
+                None => Answer::Back,
+            });
+        }
         let mut cur = 0;
         loop {
             self.tick();
@@ -1157,6 +1301,15 @@ impl Home<'_> {
     /// A list to choose from; `None` on Esc.
     fn pick(&mut self, title: &str, about: &str, items: &[Item], cur: usize) -> Res<Option<usize>> {
         let mut cur = cur.min(items.len().saturating_sub(1));
+        if plain::on() {
+            println!("\n{title}");
+            // The note on the `*` mark is left out: each entry says it in words.
+            if !about.is_empty() && !about.starts_with('*') {
+                println!("{about}");
+            }
+            let lines: Vec<String> = items.iter().map(|i| plain_item(&i.label, &i.detail)).collect();
+            return Ok(plain::menu(&lines, "Keep it as it is", None));
+        }
         let list: Vec<(String, String)> = items
             .iter()
             .map(|i| (i.label.clone(), i.detail.clone()))
@@ -1457,7 +1610,9 @@ impl Home<'_> {
             return Ok(());
         }
         let before = self.store.load_control();
-        restore();
+        if !plain::on() {
+            restore();
+        }
         println!();
         // "mix": the mixed mic, what callers hear; no question which mic.
         let r = crate::doctor::run(
@@ -1471,9 +1626,11 @@ impl Home<'_> {
         if let Err(e) = &r {
             println!("\n{e}");
         }
-        println!("\nPress any key to go back to micmic.");
-        let _ = keys::wait();
-        enter()?;
+        if !plain::on() {
+            println!("\nPress any key to go back to micmic.");
+            let _ = keys::wait();
+            enter()?;
+        }
         self.refresh_devices();
         self.load();
         self.msg = match r {
@@ -1553,15 +1710,22 @@ impl Home<'_> {
             };
             loop {
                 self.status = service::status(self.store);
-                show_page(&self.preview_page(&shared, phones, bypass, row, &note));
+                if !plain::on() {
+                    show_page(&self.preview_page(&shared, phones, bypass, row, &note));
+                }
                 if shared.stream_failed.load(Ordering::Relaxed) {
                     note = "A device stopped; opening again.".into();
                     drop(run);
                     std::thread::sleep(Duration::from_millis(500));
                     continue 'open;
                 }
-                let Some(k) = keys::wait_for(TICK)? else {
-                    continue;
+                let k = if plain::on() {
+                    self.plain_listen(&shared, phones, bypass, &std::mem::take(&mut note))
+                } else {
+                    let Some(k) = keys::wait_for(TICK)? else {
+                        continue;
+                    };
+                    k
                 };
                 let names = mic_names(&self.draft);
                 // Arrows and Enter do what the letters do.
@@ -1621,6 +1785,43 @@ impl Home<'_> {
                 }
                 shared.set_control(preview_control(&self.draft, phones, bypass));
             }
+        }
+    }
+
+    /// The listening screen as lines and a numbered menu; the answer as the key
+    /// that does it on the drawn screen.
+    fn plain_listen(&self, shared: &Shared, phones: &str, bypass: bool, note: &str) -> Key {
+        println!("\nListening on {phones}. Only you hear this.");
+        if !note.is_empty() {
+            println!("{note}");
+        }
+        let (mic, in_db, _, out_db) = meter(shared).unwrap_or_default();
+        let voice = if bypass {
+            "raw mic, no processing".to_string()
+        } else {
+            profile_text(self.store, &self.draft, &self.picks)
+        };
+        println!("Profile: {voice}. Mic: {mic}.");
+        println!(
+            "Your mic: {}. You hear: {}.",
+            plain::level(in_db),
+            plain::level(out_db)
+        );
+        let items = [
+            "Raw mic on or off",
+            "Next profile",
+            "Previous profile",
+            "Next mic",
+            "Say the levels again",
+        ]
+        .map(String::from);
+        match plain::menu(&items, "Back to the home screen (keeps your picks)", Some(4)) {
+            Some(0) => Key::Space,
+            Some(1) => Key::Right,
+            Some(2) => Key::Left,
+            Some(3) => Key::Char('i'),
+            Some(_) => Key::Up,
+            None => Key::Quit,
         }
     }
 
@@ -2266,6 +2467,15 @@ mod tests {
         put_mic(&mut c, Some("Built-in Microphone")).unwrap();
         assert_eq!(mic_text(&c, &real), "Built-in Microphone (not connected)");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plain_mode_words() {
+        assert_eq!(
+            plain_item("* Clear          built-in   (now)", "Crisp."),
+            "Clear built-in (now), fits your voice. Crisp."
+        );
+        assert_eq!(plain_item("USB Mic", ""), "USB Mic");
     }
 
     #[test]

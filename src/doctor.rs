@@ -44,11 +44,12 @@ pub const PHRASES: [(&str, &str); 5] = [
         "Hey! Can everyone hear me? Great, let's get started!",
         "a little louder, as when you greet a room",
     ),
-    (
-        "Okay... let me think about that for a second.",
-        "softly, trailing off",
-    ),
+    ("Okay... let me think about that for a second.", SOFT),
 ];
+/// The one line that asks for a quiet voice.
+const SOFT: &str = "softly, trailing off";
+/// Quietest the soft line may be, dBFS.
+const SOFT_MIN_DB: f32 = -55.0;
 
 /// Seconds of silence at the start, for the room tone.
 pub const QUIET_SECS: f32 = 3.0;
@@ -64,6 +65,10 @@ const PRESET_MARGIN: f32 = 1.0;
 const STEP_MARGIN: f32 = 0.25;
 /// How much worse the score may get for a fix that does what it aims at.
 const SLACK: f32 = 0.05;
+/// Median pitch under which a built-in profile's low cut is held below the voice.
+const DEEP_PITCH_HZ: f32 = 110.0;
+/// A take quieter than this may hold talking the speech threshold misses.
+const QUIET_VOICE_DB: f32 = -38.0;
 
 pub struct Opts<'a> {
     pub mic: Option<&'a str>,
@@ -542,7 +547,28 @@ fn level_check(devs: &[MicDev]) -> Res<bool> {
 /// Longest single line, seconds.
 const MAX_LINE_SECS: f32 = 20.0;
 /// A line stops by itself after this much silence once you have talked.
-const AUTO_STOP_SECS: f32 = 1.5;
+const AUTO_STOP_SECS: f32 = 3.0;
+
+/// When a line ends by itself: a long pause after you have talked. Long, so slow
+/// readers and people who stutter are not cut off.
+#[derive(Default)]
+struct LineStop {
+    talked: f32,
+    quiet: f32,
+}
+
+impl LineStop {
+    /// Take in `dt` seconds at `level` dBFS over a room at `floor`; true to stop.
+    fn tick(&mut self, level: f32, floor: f32, dt: f32) -> bool {
+        if level > (floor + 12.0).max(-55.0) {
+            self.talked += dt;
+            self.quiet = 0.0;
+        } else {
+            self.quiet += dt;
+        }
+        self.talked > 0.8 && self.quiet > AUTO_STOP_SECS
+    }
+}
 
 /// One line to read: (label, text, how to read it). The label names the set it
 /// belongs to.
@@ -718,6 +744,9 @@ enum Flow {
     Quit,
 }
 
+const ANY_LANGUAGE: &str =
+    "Take your time. Any language is fine: read these lines, or talk as long in your own.";
+
 /// Record `lines` one at a time (the room first, when the take is empty). False
 /// when the user quit.
 fn record_lines(devs: &[MicDev], takes: &mut Takes, lines: &[LineSpec]) -> Res<bool> {
@@ -739,12 +768,13 @@ fn record_lines(devs: &[MicDev], takes: &mut Takes, lines: &[LineSpec]) -> Res<b
         takes.push("room", clip);
         println!("  ok   room recorded");
     }
+    println!("\n  {ANY_LANGUAGE}");
     let mut i = 0;
     while i < lines.len() {
         let (label, text, how) = lines[i];
         println!("\n  Line {} of {}  ({how})", i + 1, lines.len());
         println!("    {text}");
-        match record_line(devs, takes, label, i > 0)? {
+        match record_line(devs, takes, label, how == SOFT, i > 0)? {
             Flow::Next => i += 1,
             Flow::Back => {
                 takes.drop_last();
@@ -757,7 +787,7 @@ fn record_lines(devs: &[MicDev], takes: &mut Takes, lines: &[LineSpec]) -> Res<b
 }
 
 /// Record one line until it is usable or the user keeps it anyway.
-fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, back: bool) -> Res<Flow> {
+fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, soft: bool, back: bool) -> Res<Flow> {
     let mut go = false;
     loop {
         if !go {
@@ -774,7 +804,7 @@ fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, back: bool) -> R
             }
         }
         let clip = capture(devs, MAX_LINE_SECS, Some(takes.floor_db))?;
-        match judge(&clip, takes.floor_db) {
+        match judge(&clip, takes.floor_db, soft) {
             Ok(how) => {
                 takes.push(label, clip);
                 println!("  ok   {how}");
@@ -806,7 +836,7 @@ fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, back: bool) -> R
 /// does a pause once you have talked; without it, it runs the full time.
 fn capture(devs: &[MicDev], max_secs: f32, floor: Option<f32>) -> Res<Clip> {
     let raw = keys::Raw::on()?;
-    let (mut talked, mut quiet, mut last) = (0.0f32, 0.0f32, 0.0f32);
+    let (mut pause, mut last) = (LineStop::default(), 0.0f32);
     let clip = engine::record(devs, max_secs, SR, |at, levels| {
         let dt = at - last;
         last = at;
@@ -816,16 +846,11 @@ fn capture(devs: &[MicDev], max_secs: f32, floor: Option<f32>) -> Res<Clip> {
             let _ = std::io::stdout().flush();
             return true;
         };
-        if l > (f + 12.0).max(-55.0) {
-            talked += dt;
-            quiet = 0.0;
-        } else {
-            quiet += dt;
-        }
+        let done = pause.tick(l, f, dt);
         print!("\r\x1b[2K    REC [{}] {at:>4.1} s   Space: stop", bar(l, 16));
         let _ = std::io::stdout().flush();
         let stop = matches!(keys::poll(), Some(Key::Space | Key::Enter | Key::Quit));
-        !(stop || (talked > 0.8 && quiet > AUTO_STOP_SECS))
+        !(stop || done)
     });
     drop(raw);
     print!("\r\x1b[2K");
@@ -834,7 +859,7 @@ fn capture(devs: &[MicDev], max_secs: f32, floor: Option<f32>) -> Res<Clip> {
 }
 
 /// Whether a recorded line can be used: heard, not clipped, not far too quiet.
-pub fn judge(clip: &Clip, floor_db: f32) -> Result<String, String> {
+pub fn judge(clip: &Clip, floor_db: f32, soft: bool) -> Result<String, String> {
     let hop = (clip.sr * 0.02) as usize;
     let mut best: Option<(f32, f32, usize, f32)> = None;
     for x in &clip.mics {
@@ -865,7 +890,11 @@ pub fn judge(clip: &Clip, floor_db: f32) -> Result<String, String> {
         Err("I hardly heard you. Is the mic muted, or far away?".into())
     } else if clips > 0 {
         Err("Too loud: it clipped. Lower the mic's input level or lean back a little.".into())
-    } else if level < -45.0 {
+    } else if if soft {
+        level < SOFT_MIN_DB
+    } else {
+        analyze::too_quiet(level, floor_db)
+    } {
         Err(format!(
             "Very quiet ({level:.0} dBFS). Move closer or raise the mic's input level."
         ))
@@ -955,6 +984,24 @@ pub fn builtins() -> Vec<Choice> {
         .collect()
 }
 
+/// The highest low cut a built-in profile may bring to a deep voice. The score does
+/// not look under 160 Hz, so it would not notice the voice being thinned.
+fn low_cut_cap(pitch: Option<&analyze::Pitch>) -> Option<f32> {
+    pitch
+        .filter(|p| p.median_hz < DEEP_PITCH_HZ)
+        .map(|p| ((p.low_hz * 0.9 / 5.0).floor() * 5.0).max(80.0))
+}
+
+/// A lower speech threshold for a quiet voice, so soft words are not taken for the
+/// room: 15 dB under the voice, but 10 dB over the room. None when `now` will do.
+fn speech_threshold(m: &Measures, now: f32) -> Option<f32> {
+    let want = (m.speech_db - 15.0)
+        .max(m.noise_floor_db + 10.0)
+        .round()
+        .max(-70.0);
+    (m.speech_db < QUIET_VOICE_DB && want < now - 1.0).then_some(want)
+}
+
 /// The proposal: start from the current settings or a profile that clearly beats
 /// them, then try each fix in chain order on the same take and keep it only if it
 /// helps. Tone fixes that overshoot are tried again at half size.
@@ -968,11 +1015,16 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
         render(c, t, take, Some(from))
     };
 
+    let cap = low_cut_cap(take.m.pitch.as_ref());
     let mut tried: Vec<(String, String, Render)> = std::thread::scope(|scope| {
         let jobs: Vec<_> = profiles
             .iter()
             .map(|(id, name, voice)| {
-                scope.spawn(move || (id.clone(), name.clone(), render(c, t, take, Some(*voice))))
+                let mut voice = *voice;
+                if let Some(cap) = cap.filter(|_| id.starts_with("builtin:")) {
+                    voice.hpf_hz = voice.hpf_hz.min(cap);
+                }
+                scope.spawn(move || (id.clone(), name.clone(), render(c, t, take, Some(voice))))
             })
             .collect();
         jobs.into_iter().filter_map(|j| j.join().ok()).collect()
@@ -990,6 +1042,27 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
     let elsewhere = denoise_elsewhere(c, t);
     let start = cur.settings;
     let mut steps: Vec<Step> = Vec::new();
+    // `micmic profile use` brings the profile's own low cut: say the eased one too.
+    let eased = base.as_ref().filter(|(id, _)| {
+        profiles
+            .iter()
+            .any(|p| &p.0 == id && p.2.hpf_hz > cur.settings.hpf_hz)
+    });
+    if eased.is_some() && cap.is_some() {
+        steps.push(Step {
+            fix: Suggestion {
+                title: format!("Low cut eased to {:.0} Hz", cur.settings.hpf_hz),
+                why: "Your voice is deep: the profile's low cut would thin it.".into(),
+                changes: vec![analyze::Change {
+                    path: "hpf_hz".into(),
+                    value: json!(cur.settings.hpf_hz),
+                }],
+                aim: Aim::Voice,
+            },
+            before: cur.m.clone(),
+            after: cur.m.clone(),
+        });
+    }
     for _ in 0..2 {
         let mut kept = false;
         let mut tried: Vec<Aim> = Vec::new();
@@ -1041,6 +1114,22 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
             break;
         }
     }
+    if let Some(db) = speech_threshold(&take.m, cur.settings.min_speech_db) {
+        let mut s = cur.settings;
+        s.min_speech_db = db;
+        let r = render(c, t, take, Some(s));
+        steps.push(Step {
+            fix: Suggestion {
+                title: format!("Hear speech down to {db:.0} dB"),
+                why: "Your voice is quiet: soft words would be taken for the room.".into(),
+                changes: changes_between(&cur.settings, &r.settings),
+                aim: Aim::Voice,
+            },
+            before: cur.m.clone(),
+            after: r.m.clone(),
+        });
+        cur = r;
+    }
     // Tone steps say how far they move in all.
     for st in &mut steps {
         if let Aim::Region(key) = st.fix.aim {
@@ -1091,7 +1180,7 @@ fn effect(aim: Aim, b: &Measures, a: &Measures) -> Option<String> {
             let ((name, x), (_, y)) = (r(b)?, r(a)?);
             Some(format!("{} {x:+.0} -> {y:+.0} dB", name.to_lowercase()))
         }
-        Aim::Hum => None,
+        Aim::Hum | Aim::Voice => None,
     }
 }
 
@@ -1495,6 +1584,7 @@ fn to_clipboard(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::analyze::tests::voice;
     use crate::dsp::biquad::{Biquad, Coefs, Kind};
 
     /// A voice-like test signal after the quiet start: harmonics of 120 Hz in
@@ -1619,13 +1709,122 @@ mod tests {
     fn each_line_is_checked_as_it_is_recorded() {
         let floor = -66.0;
         let talk = speech(QUIET_SECS + 4.0)[(QUIET_SECS * SR as f32) as usize..].to_vec();
-        assert!(judge(&clip(talk.clone()), floor).is_ok());
+        assert!(judge(&clip(talk.clone()), floor, false).is_ok());
         let silent = vec![0.0005; SR as usize * 3];
-        assert!(judge(&clip(silent), floor).unwrap_err().contains("hardly heard"));
+        assert!(
+            judge(&clip(silent), floor, false)
+                .unwrap_err()
+                .contains("hardly heard")
+        );
         let quiet: Vec<f32> = talk.iter().map(|v| v * 0.08).collect();
-        assert!(judge(&clip(quiet), floor).unwrap_err().contains("quiet"));
+        assert!(judge(&clip(quiet), floor, false).unwrap_err().contains("quiet"));
         let loud: Vec<f32> = talk.iter().map(|v| (v * 40.0).clamp(-1.0, 1.0)).collect();
-        assert!(judge(&clip(loud), floor).unwrap_err().contains("clipped"));
+        assert!(judge(&clip(loud), floor, false).unwrap_err().contains("clipped"));
+    }
+
+    /// `x` scaled so that its talking sits near `db` dBFS.
+    fn at_level(x: &[f32], db: f32) -> Vec<f32> {
+        let talk = &x[(QUIET_SECS * SR as f32) as usize..];
+        let now = crate::dsp::rms_db(&talk[..(0.2 * SR as f32) as usize]);
+        x.iter().map(|v| v * crate::dsp::lin(db - now)).collect()
+    }
+
+    #[test]
+    fn a_soft_line_and_a_soft_voice_in_a_quiet_room_are_accepted() {
+        let x = speech(QUIET_SECS + 4.0);
+        let talk = |db| clip(at_level(&x, db)[(QUIET_SECS * SR as f32) as usize..].to_vec());
+        // The soft line may be quieter than the others.
+        assert!(judge(&talk(-50.0), -66.0, false).is_err());
+        assert!(judge(&talk(-50.0), -66.0, true).is_ok());
+        assert!(judge(&talk(-58.0), -80.0, true).is_err());
+        // A soft voice far above a quiet room is usable; in a louder room it is not.
+        assert!(judge(&talk(-47.0), -85.0, false).is_ok());
+        assert!(judge(&talk(-47.0), -66.0, false).is_err());
+        assert!(!analyze::too_quiet(-44.0, -50.0), "as before above -45");
+    }
+
+    #[test]
+    fn a_long_pause_in_a_line_does_not_end_it() {
+        // Half a line, 2.5 s of pause, the other half, then silence.
+        let talk = &speech(QUIET_SECS + 2.0)[(QUIET_SECS * SR as f32) as usize..];
+        let gap = |secs: f32| vec![0.0005f32; (secs * SR as f32) as usize];
+        let x = [talk, &gap(2.5), talk, &gap(5.0)].concat();
+        let (hop, mut pause) = (SR as usize / 50, LineStop::default());
+        let at = x
+            .chunks(hop)
+            .position(|c| pause.tick(crate::dsp::rms_db(c), -66.0, 0.02))
+            .map(|i| i as f32 * 0.02)
+            .expect("it does stop");
+        assert!(at > 6.5 && at < 10.0, "{at}");
+        assert!(ANY_LANGUAGE.contains("Any language"));
+    }
+
+    #[test]
+    fn a_deep_voice_keeps_its_lows_under_a_built_in_profile() {
+        let low = |f0| {
+            examine_take(
+                &one_mic(),
+                MIX,
+                clip(crate::analyze::tests::after_quiet(voice(f0, 12.0, None))),
+            )
+        };
+        let mut bright = Settings {
+            hpf_hz: 140.0,
+            ..Default::default()
+        };
+        bright.macros.presence.gain_db = 6.0;
+        bright.macros.air.gain_db = 3.0;
+        let choice = |id: &str| vec![(id.to_string(), "Bright".to_string(), bright)];
+        let c = one_mic();
+        let mut take = low(90.0);
+        // Make the profile clearly better, so it is the one proposed.
+        let mut lp = Biquad::new(Coefs::new(Kind::LowPass, SR as f32, 1500.0, 0.707, 0.0));
+        let dull: Vec<f32> = take.clip.mics[0].iter().map(|v| lp.tick(*v)).collect();
+        take = examine_take(&c, MIX, clip(dull));
+        let p = plan(&c, MIX, &take, &choice("builtin:bright"));
+        assert!(p.base.is_some(), "{:?} vs {}", p.ranked, p.now.score);
+        assert!(p.full.settings.hpf_hz <= 100.0, "{}", p.full.settings.hpf_hz);
+        assert!(commands(&c, MIX, &p).iter().any(|s| s.contains("hpf_hz=80")));
+        // A user's own profile is theirs.
+        let p = plan(&c, MIX, &take, &choice("user:bright"));
+        assert_eq!(p.full.settings.hpf_hz, 140.0);
+    }
+
+    #[test]
+    fn a_quiet_voice_gets_a_lower_speech_threshold() {
+        let c = one_mic();
+        let x = at_level(&speech(20.0), -43.0);
+        let x: Vec<f32> = x
+            .iter()
+            .enumerate()
+            .map(|(i, v)| if i < SR as usize * 3 { v * 0.05 } else { *v })
+            .collect();
+        let take = examine_take(&c, MIX, clip(x));
+        let p = plan(&c, MIX, &take, &[]);
+        assert!(
+            p.full.settings.min_speech_db < -55.0,
+            "{} {:?}",
+            p.full.settings.min_speech_db,
+            take.m.speech_db
+        );
+        assert!(commands(&c, MIX, &p).iter().any(|s| s.contains("min_speech_db=")));
+    }
+
+    #[test]
+    fn an_ordinary_voice_is_tuned_as_before() {
+        let c = one_mic();
+        for f0 in [120.0, 210.0] {
+            let x = crate::analyze::tests::after_quiet(voice(f0, 12.0, None));
+            let take = examine_take(&c, MIX, clip(x));
+            let p = plan(&c, MIX, &take, &builtins());
+            assert_eq!(p.full.settings.min_speech_db, -52.0, "{f0}");
+            assert!(!p.steps.iter().any(|s| s.fix.aim == Aim::Voice), "{f0}");
+            // Every built-in is ranked as it ships: nothing eased.
+            for (id, _, voice) in builtins() {
+                let score = p.ranked.iter().find(|r| r.0 == id).unwrap().2;
+                assert_eq!(score, render(&c, MIX, &take, Some(voice)).score, "{f0} {id}");
+            }
+        }
     }
 
     #[test]

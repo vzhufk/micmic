@@ -49,6 +49,15 @@ pub fn is_virtual(name: &str) -> bool {
     VIRTUAL.iter().any(|v| n.contains(v))
 }
 
+/// Apps that clean a mic and offer the result as another one. They stay usable as
+/// mics; this only tells them apart from hardware.
+const SOFTWARE_MICS: [&str; 5] = ["nvidia broadcast", "rtx voice", "sonar", "krisp", "voicemod"];
+
+pub fn is_software_mic(name: &str) -> bool {
+    let n = name.to_lowercase();
+    SOFTWARE_MICS.iter().any(|s| n.contains(s))
+}
+
 /// Virtual devices that call apps can pick as a microphone. The rest of `VIRTUAL`
 /// (Teams, Zoom, aggregate devices) are skipped as mics but never fed.
 const CABLES: [&str; 6] = [
@@ -249,6 +258,18 @@ mod tests {
         assert_eq!(pick(&o).as_deref(), Some("CABLE Input (VB-Audio Virtual Cable)"));
         // Our own virtual mic is never offered as a mic to read from.
         assert!(is_virtual("MicMic"));
+    }
+
+    #[test]
+    fn software_mics_are_told_apart_but_still_read() {
+        for n in [
+            "Microphone (NVIDIA Broadcast)",
+            "SteelSeries Sonar - Microphone (SteelSeries Sonar Virtual Audio Device)",
+            "krisp microphone",
+        ] {
+            assert!(is_software_mic(n) && !is_virtual(n), "{n}");
+        }
+        assert!(!is_software_mic("Microphone (USB Audio Device)"));
     }
 
     #[test]

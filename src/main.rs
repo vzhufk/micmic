@@ -258,7 +258,12 @@ fn real_main() -> Res<()> {
             let tag = |n: &str| if is_virtual(n) { "   [virtual]" } else { "" };
             println!("Inputs:");
             for (n, _) in inputs(&host) {
-                println!("  {n}{}", tag(&n));
+                let software = if devices::is_software_mic(&n) {
+                    "   [software, already processed]"
+                } else {
+                    ""
+                };
+                println!("  {n}{}{software}", tag(&n));
             }
             println!("Outputs:");
             for (n, _) in outputs(&host) {

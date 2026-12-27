@@ -297,6 +297,8 @@ fn real_main() -> Res<()> {
             background,
         } => {
             if background {
+                #[cfg(windows)]
+                leave_own_console();
                 service::log_to_file(&store);
             }
             let mut control = match store.read_control() {
@@ -453,6 +455,25 @@ fn real_main() -> Res<()> {
     }
 }
 
+/// Windows opens a console window for micmic when it starts at login (the Run key),
+/// and closing that window would end it. Detach when no other process shares the
+/// console; a terminal the run was typed in is left alone.
+#[cfg(windows)]
+fn leave_own_console() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetConsoleProcessList(ids: *mut u32, count: u32) -> u32;
+        fn FreeConsole() -> i32;
+    }
+    let mut ids = [0u32; 2];
+    // SAFETY: `ids` holds the two entries asked for.
+    unsafe {
+        if GetConsoleProcessList(ids.as_mut_ptr(), 2) == 1 {
+            FreeConsole();
+        }
+    }
+}
+
 /// Every input that is not a virtual cable, up to `MAX_MICS`.
 pub fn real_inputs(host: &cpal::Host) -> Vec<String> {
     inputs(host)
@@ -517,6 +538,13 @@ fn supervise(
     let held = || service::held_off(service::status(store).as_ref(), service::now(), me, wants());
     loop {
         let why = held();
+        // No mic was there when the run began (at login, devices can be late).
+        let mut c = shared.control();
+        if c.mics.is_empty() && settle_mics(&mut c, &real_inputs(host)) {
+            shared.set_control(c);
+        }
+        // Selected mics not connected when the devices were opened.
+        let mut missing = 0;
         let (running, out_name, waiting) = match &why {
             Some(why) => {
                 say(format!("Not feeding callers: {why}"));
@@ -525,6 +553,7 @@ fn supervise(
             None => match open(host, shared) {
                 Ok((run, out_name, msg)) => {
                     say(msg);
+                    missing = mic_devs(host, &shared.control()).1.len();
                     (Some(run), out_name, String::new())
                 }
                 Err(e) => {
@@ -565,7 +594,10 @@ fn supervise(
                     break;
                 }
             }
-            if shared.stream_failed.load(Ordering::Relaxed) || (running.is_none() && waited >= 12) {
+            // A mic that shows up late (USB or Bluetooth after login) joins.
+            let joined =
+                missing > 0 && waited % 20 == 0 && mic_devs(host, &shared.control()).1.len() < missing;
+            if joined || shared.stream_failed.load(Ordering::Relaxed) || (running.is_none() && waited >= 12) {
                 break;
             }
         }

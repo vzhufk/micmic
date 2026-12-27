@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+### Fixed
+- Windows: start at login no longer leaves a console window that ends micmic when closed.
+- Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.
+- `micmic autostart`, `micmic status` and the home screen say when the login item will not start micmic (switched off, or the program moved).
+- A mic that connects after micmic started (for example at login) joins without a restart.
+
 ## [1.2.0]
 
 ### Added

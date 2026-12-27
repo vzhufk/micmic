@@ -687,6 +687,9 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         Ok(false) => {}
         Err(e) => h.msg = format!("Could not update the start-at-login item: {e}"),
     }
+    if let Ok(crate::autostart::Login::Broken(why)) = crate::autostart::state() {
+        h.msg = format!("At login will NOT start micmic: {why}");
+    }
     let guard = Guard;
     enter()?;
     let r = h.main();

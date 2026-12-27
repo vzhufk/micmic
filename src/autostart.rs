@@ -26,7 +26,7 @@ pub fn autostart(store: &Store, on: Option<bool>) -> Res<()> {
     match on {
         None => {
             refresh_say(store);
-            println!("Start at login: {}", if is_on()? { "on" } else { "off" });
+            println!("Start at login: {}", report(&state()?, installed()?.as_deref()));
         }
         Some(true) => {
             turn_on(store)?;
@@ -57,7 +57,105 @@ pub fn autostart(store: &Store, on: Option<bool>) -> Res<()> {
 /// Add the login item (and load it where the system can; it does not print).
 /// Writing it anew also brings an item left by an older micmic up to date.
 pub fn turn_on(store: &Store) -> Res<()> {
-    add(&std::env::current_exe()?, store)
+    add(&std::env::current_exe()?, store)?;
+    #[cfg(windows)]
+    enable()?;
+    match state()? {
+        Login::Broken(why) => Err(why.into()),
+        _ => Ok(()),
+    }
+}
+
+/// Will micmic really start at the next login?
+#[derive(Debug, PartialEq)]
+pub enum Login {
+    Off,
+    On,
+    /// There is a login item, but it will not start micmic: why.
+    Broken(String),
+}
+
+pub fn state() -> Res<Login> {
+    let item = installed()?;
+    let disabled = match &item {
+        Some(t) => disabled(t)?,
+        None => false,
+    };
+    Ok(judge(item.as_deref(), disabled, |p| p.is_file()))
+}
+
+/// True only when the login item is there and will work.
+pub fn is_on() -> Res<bool> {
+    Ok(state()? == Login::On)
+}
+
+/// `state` of the login item's text; `disabled`: the system has it switched off.
+fn judge(item: Option<&str>, disabled: bool, exists: impl Fn(&Path) -> bool) -> Login {
+    let Some(item) = item else {
+        return Login::Off;
+    };
+    if disabled {
+        return Login::Broken(
+            "it is switched off in the system's startup apps (on Windows: Task Manager > Startup apps). \
+             `micmic autostart on` switches it on."
+                .into(),
+        );
+    }
+    match target(item) {
+        None => Login::Broken("the login item is damaged. `micmic autostart on` rewrites it.".into()),
+        Some(p) if !exists(&p) => Login::Broken(format!(
+            "it starts {}, which is not there any more. `micmic autostart on` fixes it.",
+            p.display()
+        )),
+        // Windows documents this limit for a Run value.
+        Some(_) if item.starts_with('"') && item.chars().count() > 260 => Login::Broken(
+            "the command is over 260 characters, more than Windows runs at login. \
+             Move micmic to a shorter folder, then `micmic autostart on`."
+                .into(),
+        ),
+        Some(_) => Login::On,
+    }
+}
+
+/// The program a login item starts: a plist, a desktop entry or a Run value.
+fn target(item: &str) -> Option<PathBuf> {
+    if let Some((_, args)) = item.split_once("<array>") {
+        let (_, rest) = args.split_once("<string>")?;
+        let (path, _) = rest.split_once("</string>")?;
+        let path = path
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&amp;", "&");
+        return Some(path.into());
+    }
+    let quoted = item.lines().find_map(|l| l.strip_prefix("Exec=\""));
+    if let Some(exec) = quoted {
+        let mut path = String::new();
+        let mut chars = exec.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => return Some(path.into()),
+                '\\' => path.push(chars.next()?),
+                c => path.push(c),
+            }
+        }
+        return None;
+    }
+    let (path, _) = item.strip_prefix('"')?.split_once('"')?;
+    Some(path.into())
+}
+
+/// One line for `micmic autostart` and `micmic status`; `item`: the login item's text.
+pub fn report(state: &Login, item: Option<&str>) -> String {
+    match state {
+        Login::Off => "off (`micmic autostart on`)".into(),
+        Login::On => match item.and_then(target) {
+            Some(p) => format!("on, it starts {}", p.display()),
+            None => "on".into(),
+        },
+        Login::Broken(why) => format!("will NOT start: {why}"),
+    }
 }
 
 /// Should the installed login item (`have`, its text) be written again as `want`
@@ -177,14 +275,33 @@ fn desktop_exec(exe: &Path) -> String {
     format!("Exec=\"{path}\"")
 }
 
-/// The data of the `micmic` value in what `reg query` printed.
+/// Is a Linux autostart entry switched off (desktops do it in the file itself)?
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+fn desktop_disabled(entry: &str) -> bool {
+    entry
+        .lines()
+        .map(|l| l.replace(' ', ""))
+        .any(|l| l == "Hidden=true" || l == "X-GNOME-Autostart-enabled=false")
+}
+
+/// Task Manager and Settings keep a startup app's switch in `StartupApproved\Run`,
+/// next to the Run key (not documented by Microsoft): an odd first byte is off.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn reg_value(out: &str) -> Option<String> {
-    out.lines()
-        .map(str::trim)
-        .find(|l| l.starts_with("micmic"))
-        .and_then(|l| l.split_once("REG_SZ"))
-        .map(|(_, v)| v.trim().to_string())
+fn approved_off(data: &[u8]) -> bool {
+    data.first().is_some_and(|b| b & 1 == 1)
+}
+
+/// The text of a REG_SZ value's bytes.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn utf16(data: &[u8]) -> String {
+    let wide: Vec<u16> = data
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .take_while(|&c| c != 0)
+        .collect();
+    String::from_utf16_lossy(&wide)
 }
 
 /// The value of the Windows Run entry.
@@ -193,7 +310,7 @@ pub fn windows_command(exe: &Path) -> String {
     format!("\"{}\" {}", exe.display(), ARGS.join(" "))
 }
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(target_os = "macos")]
 fn run(cmd: &mut Command) -> Res<bool> {
     let out = cmd.output()?;
     Ok(out.status.success())
@@ -251,8 +368,8 @@ fn remove(running: bool) -> Res<()> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn is_on() -> Res<bool> {
-    Ok(agent_path()?.exists())
+fn disabled(_: &str) -> Res<bool> {
+    Ok(false)
 }
 
 /// The text of the installed item, `None` when there is none.
@@ -337,46 +454,103 @@ pub fn kickstart() -> bool {
 }
 
 #[cfg(windows)]
-const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+#[cfg(windows)]
+const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+/// `reg add` or `reg delete` on the `micmic` value of a key under HKCU.
+#[cfg(windows)]
+fn reg(verb: &str, key: &str, rest: &[&str]) -> Res<()> {
+    let out = Command::new("reg")
+        .arg(verb)
+        .arg(format!(r"HKCU\{key}"))
+        .args(["/v", "micmic", "/f"])
+        .args(rest)
+        .output()?;
+    if out.status.success() {
+        return Ok(());
+    }
+    let why = String::from_utf8_lossy(&out.stderr);
+    Err(format!("reg {verb} failed: {}", why.trim()).into())
+}
+
+/// The bytes of the `micmic` value of a key under HKCU, `None` when there is none.
+/// Read through the API: `reg query` prints in the console's code page, which
+/// garbles a path with non-ASCII letters.
+#[cfg(windows)]
+fn reg_read(key: &str, types: u32) -> Res<Option<Vec<u8>>> {
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegGetValueW(
+            key: isize,
+            sub_key: *const u16,
+            value: *const u16,
+            flags: u32,
+            kind: *mut u32,
+            data: *mut u8,
+            len: *mut u32,
+        ) -> i32;
+    }
+    const HKEY_CURRENT_USER: isize = 0x8000_0001_u32 as i32 as isize;
+    const NOT_FOUND: i32 = 2;
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (wide(key), wide("micmic"));
+    let mut data = vec![0u8; 4096];
+    let mut len = data.len() as u32;
+    // SAFETY: both strings end in NUL and `len` is the size of `data`.
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            types,
+            std::ptr::null_mut(),
+            data.as_mut_ptr(),
+            &mut len,
+        )
+    };
+    match code {
+        0 => {
+            data.truncate(len as usize);
+            Ok(Some(data))
+        }
+        NOT_FOUND => Ok(None),
+        e => Err(format!("could not read the registry (error {e})").into()),
+    }
+}
 
 #[cfg(windows)]
 fn add(exe: &Path, _: &Store) -> Res<()> {
-    let ok = run(Command::new("reg").args([
-        "add",
-        RUN_KEY,
-        "/v",
-        "micmic",
-        "/t",
-        "REG_SZ",
-        "/d",
-        &windows_command(exe),
-        "/f",
-    ]))?;
-    if ok { Ok(()) } else { Err("reg add failed".into()) }
+    reg("add", RUN_KEY, &["/t", "REG_SZ", "/d", &windows_command(exe)])
 }
 
 #[cfg(windows)]
 fn remove(_running: bool) -> Res<()> {
-    if is_on()? {
-        run(Command::new("reg").args(["delete", RUN_KEY, "/v", "micmic", "/f"]))?;
+    if installed()?.is_some() {
+        reg("delete", RUN_KEY, &[])?;
     }
     Ok(())
 }
 
 #[cfg(windows)]
-pub fn is_on() -> Res<bool> {
-    run(Command::new("reg").args(["query", RUN_KEY, "/v", "micmic"]))
+fn disabled(_: &str) -> Res<bool> {
+    const RRF_RT_REG_BINARY: u32 = 0x08;
+    Ok(reg_read(APPROVED_KEY, RRF_RT_REG_BINARY)?.is_some_and(|d| approved_off(&d)))
+}
+
+/// Undo a switch-off in Task Manager (no value means on). Only `turn_on` does it.
+#[cfg(windows)]
+fn enable() -> Res<()> {
+    if disabled("")? {
+        reg("delete", APPROVED_KEY, &[])?;
+    }
+    Ok(())
 }
 
 #[cfg(windows)]
 fn installed() -> Res<Option<String>> {
-    let out = Command::new("reg")
-        .args(["query", RUN_KEY, "/v", "micmic"])
-        .output()?;
-    if !out.status.success() {
-        return Ok(None);
-    }
-    Ok(reg_value(&String::from_utf8_lossy(&out.stdout)))
+    const RRF_RT_REG_SZ: u32 = 0x02;
+    Ok(reg_read(RUN_KEY, RRF_RT_REG_SZ)?.map(|d| utf16(&d)))
 }
 
 #[cfg(windows)]
@@ -417,8 +591,8 @@ fn remove(_running: bool) -> Res<()> {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-pub fn is_on() -> Res<bool> {
-    Ok(desktop_path()?.exists())
+fn disabled(entry: &str) -> Res<bool> {
+    Ok(desktop_disabled(entry))
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -495,10 +669,44 @@ mod tests {
         ));
         assert!(!stale(&d, &d, &desktop_exec(exe)));
         let w = windows_command(Path::new(r"C:\x\micmic.exe"));
-        let query = "\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\r\n    micmic    REG_SZ    \"C:\\x\\micmic.exe\" run --out auto --quiet\r\n\r\n";
-        let have = reg_value(query).unwrap();
-        assert_eq!(have, r#""C:\x\micmic.exe" run --out auto --quiet"#);
+        let have = w.replace("--background", "--out auto --quiet");
         assert!(stale(&have, &w, r#""C:\x\micmic.exe""#));
-        assert_eq!(reg_value("ERROR: not found"), None);
+    }
+
+    #[test]
+    fn says_whether_it_will_really_start() {
+        // The program is found again in all three formats.
+        for exe in [r"C:\Users\Zoë\a & b\micmic.exe", "/opt/a \"$<b>\"/micmic"] {
+            let exe = Path::new(exe);
+            for item in [plist(exe, Path::new("/log")), desktop(exe)] {
+                assert_eq!(target(&item).as_deref(), Some(exe), "{item}");
+            }
+        }
+        let exe = Path::new(r"C:\Users\Zoë\micmic.exe");
+        let item = windows_command(exe);
+        assert_eq!(target(&item).as_deref(), Some(exe));
+        assert_eq!(judge(None, false, |_| true), Login::Off);
+        assert_eq!(judge(Some(&item), false, |p| p == exe), Login::On);
+        let broken =
+            |l: Login, why: &str| assert!(matches!(&l, Login::Broken(w) if w.contains(why)), "{l:?}");
+        broken(judge(Some(&item), true, |_| true), "switched off");
+        broken(judge(Some(&item), false, |_| false), "not there any more");
+        broken(judge(Some("micmic run"), false, |_| true), "damaged");
+        let long = windows_command(Path::new(&format!(r"C:\{}\micmic.exe", "a".repeat(260))));
+        broken(judge(Some(&long), false, |_| true), "260");
+    }
+
+    #[test]
+    fn switched_off_items_and_registry_text() {
+        assert!(!approved_off(&[2, 0, 0, 0]));
+        assert!(!approved_off(&[6, 0]));
+        assert!(approved_off(&[3, 0, 0, 0]));
+        assert!(!approved_off(&[]));
+        let d = desktop(Path::new("/x/micmic"));
+        assert!(!desktop_disabled(&d));
+        assert!(desktop_disabled(&format!("{d}Hidden=true\n")));
+        assert!(desktop_disabled(&d.replace("enabled=true", "enabled=false")));
+        let bytes: Vec<u8> = "Zoë\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert_eq!(utf16(&bytes), "Zoë");
     }
 }

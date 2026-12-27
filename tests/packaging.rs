@@ -45,6 +45,14 @@ fn the_vb_cable_package_is_one_and_the_same_everywhere() {
     assert!(ps1.contains("www.vb-cable.com") && ps1.contains("donationware"));
 }
 
+/// VB-Cable's unused 16-channel device is disabled by the install itself, however
+/// micmic was installed. It is the only device any platform can hide.
+#[test]
+fn both_windows_installs_hide_the_unused_device() {
+    assert!(read("scripts/micmic.wxs").contains(r#"ExeCommand="virtual-mic""#));
+    assert!(read("scripts/install.ps1").contains("& $exe virtual-mic"));
+}
+
 #[test]
 fn the_windows_installer_takes_only_files_that_are_staged() {
     let package = read("scripts/package.sh");

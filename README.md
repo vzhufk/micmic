@@ -22,7 +22,7 @@ Two steps: the audio driver, then micmic. Call apps hear micmic through a **virt
    ```
    irm https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.ps1 | iex
    ```
-   Then open a new terminal and run `micmic virtual-mic` once: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights; `--undo` puts both back).
+   The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices).
 
 The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 1.2.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). The `.msi` is not signed: choose **More info > Run anyway**.
 
@@ -37,7 +37,7 @@ The [script](scripts/install.ps1) installs the latest release after checking its
    curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
    ```
 
-The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). By hand instead: open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (remove the MicMic device in Audio MIDI Setup).
+The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). By hand instead: open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (see [Extra audio devices](#extra-audio-devices)).
 
 ### Linux (x86_64)
 No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or PulseAudio).
@@ -48,6 +48,15 @@ No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or Puls
    ```
 
 The [script](scripts/install.sh) checks the SHA-256, then installs the `.deb` where there is `apt-get` (with `pactl`, so one command is enough), else the binary to `~/.local/bin`. By hand: `sudo apt install ./micmic-v*-linux-x64.deb` with the `.deb` from [Releases](https://github.com/vzhufk/micmic/releases/latest).
+
+### Extra audio devices
+A virtual mic has two ends: micmic plays into one, your call app records from the other. Only what neither end needs can be hidden, and only devices of the drivers micmic sets up are touched.
+
+| System | What you see | Hidden by the install | Cannot be hidden |
+|---|---|---|---|
+| Windows | **MicMic** (mic), **CABLE Input** (speaker), **CABLE In 16ch** (speaker) | **CABLE In 16ch**, disabled. `micmic virtual-mic --undo` brings it back (and the old name). This also applies to a VB-CABLE you already had | **CABLE Input**: micmic plays into it, and a disabled device cannot be opened. Do not pick it as your speaker |
+| macOS | **MicMic Virtual Device** and **BlackHole 2ch**, each as mic and speaker | nothing | macOS gives no way to hide a device from outside its driver. Pick **MicMic Virtual Device** as the mic and ignore the rest. To remove that entry, delete it in Audio MIDI Setup (micmic makes it again at its next start). One device only needs a BlackHole rebuilt under the name MicMic instead of the Homebrew one ([script](scripts/macos-virtual-mic.sh), needs Xcode) |
+| Linux | **MicMic** (mic), **MicMic-internal** (speaker) and its monitor | nothing | micmic plays into **MicMic-internal**, and every sink has a monitor. They last until the sound server restarts |
 
 ### First run
 Open a new terminal and type `micmic`. The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
@@ -87,12 +96,12 @@ Type `micmic` in a terminal. The home screen is the main way to use it:
 ┌ micmic ──────────────────────────────────────────────────────────────────────┐
 │ ● Live in the background (2 h 5 min) · starts at login                       │
 │ Callers hear  USB Mic  ▮▮▮▮▮▮▯▯▯▯  -23 dBFS                                  │
-│               ->  Clear for calls  ->  BlackHole 2ch                         │
+│               ->  Clear for calls  ->  MicMic Virtual Device                 │
 └──────────────────────────────────────────────────────────────────────────────┘
 ┌ Settings ────────────────────────────────────────────────────────────────────┐
 │ > Profile   Clear for calls (built-in) *                                     │
 │   Mic       Automatic (the clearest of your mics)                            │
-│   Output    Automatic: BlackHole 2ch (virtual mic)                           │
+│   Output    Automatic: MicMic Virtual Device (virtual mic)                   │
 │   At login  On                                                               │
 └──────────────────────────────────────────────────────────────────────────────┘
   What callers hear. * fits your voice (t tunes and finds out).
@@ -139,7 +148,7 @@ micmic stop                   # stop it
 micmic autostart on           # start it at every login too (and now); `off` undoes
 micmic check                  # virtual mic, mic, login item, running, gaps; exit 1 if broken
 ```
-In Teams, Zoom, Discord or any other app, pick the virtual mic as the microphone: **MicMic**, **BlackHole 2ch**, or **CABLE Output** (VB-Cable). `micmic start` and `micmic status` name the one to pick.
+In Teams, Zoom, Discord or any other app, pick the virtual mic as the microphone: **MicMic Virtual Device** (macOS), **MicMic** (Linux, Windows), or **CABLE Output** (VB-Cable before `micmic virtual-mic`). `micmic start` and `micmic status` name the one to pick.
 
 Change settings while it runs, from any terminal: `micmic set`, `micmic profile use`, `micmic setup`; it picks them up within a second. Only one micmic feeds the virtual mic: a second `micmic run` says one is already running, and a run whose output turns to the virtual mic while another feeds it sends nothing and says so. `micmic run --out "Your headphones"` may run next to it to hear yourself.
 

@@ -47,6 +47,8 @@ pub struct Facts {
     pub control: Result<Control, String>,
     pub inputs: Vec<String>,
     pub outputs: Vec<String>,
+    /// Every device name, virtual ones too (for `devices::call_mic`).
+    pub names: Vec<String>,
     /// Linux: `pactl` answers (micmic makes its virtual mic with it).
     pub pactl: bool,
     pub login: Result<Login, String>,
@@ -68,6 +70,7 @@ pub fn gather(host: &cpal::Host, store: &Store) -> Facts {
         control: store.read_control(),
         inputs: crate::real_inputs(host),
         outputs: devices::outputs(host).into_iter().map(|(n, _)| n).collect(),
+        names: devices::names(host),
         pactl: pactl_works(),
         login: crate::autostart::state().map_err(|e| e.to_string()),
         status: settled(store),
@@ -120,9 +123,19 @@ pub fn report(f: &Facts) -> Vec<Item> {
     };
     let mut v = Vec::new();
 
-    let cable = f.outputs.iter().find(|n| is_cable(n));
+    // The mic to pick: for the output in use, else the saved one, else the automatic one.
+    let outs: Vec<(String, ())> = f.outputs.iter().map(|n| (n.clone(), ())).collect();
+    let there = |want: &str| f.outputs.iter().find(|n| *n == want && is_cable(n));
+    let cable = f
+        .status
+        .as_ref()
+        .and_then(|s| there(&s.output))
+        .or_else(|| f.control.as_ref().ok().and_then(|c| there(&c.out)))
+        .or_else(|| devices::auto_output(&outs).map(|o| &o.0));
     v.push(if driver_ok(&f.outputs, f.pactl) {
-        let d = cable.map_or("made by micmic with pactl".into(), |n| n.clone());
+        let d = cable.map_or("MicMic, made by micmic with pactl".into(), |n| {
+            devices::call_mic(n, &f.names)
+        });
         item(Good, "Virtual mic", d, "")
     } else {
         item(Fail, "Virtual mic", "no driver found".into(), driver_fix())
@@ -205,7 +218,7 @@ pub fn report(f: &Facts) -> Vec<Item> {
             "unmute it, or allow the microphone in the system's privacy settings",
         )
     } else {
-        let call = service::call_mic(&s.output);
+        let call = s.call_mic();
         item(Good, "Running", format!("pick \"{call}\" in your call app"), "")
     });
 
@@ -249,6 +262,7 @@ mod tests {
             control: Ok(Control::default()),
             inputs: vec!["USB Mic".into()],
             outputs: vec!["BlackHole 2ch".into()],
+            names: vec!["BlackHole 2ch".into()],
             pactl: false,
             login: Ok(Login::On),
             status: Some(Status {
@@ -315,5 +329,34 @@ mod tests {
         assert_eq!(level(&f, "Login item"), Level::Note);
         assert_eq!(level(&f, "Sound gaps"), Level::Note);
         assert!(passed(&report(&f)));
+    }
+
+    #[test]
+    fn the_mic_in_use_is_named_and_by_the_name_to_pick() {
+        let mic = |f: &Facts| report(f)[0].detail.clone();
+        let strings = |n: &[&str]| n.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let status = |output: &str, call: &str| {
+            Some(Status {
+                output: output.into(),
+                call: call.into(),
+                ..Default::default()
+            })
+        };
+        let mut f = Facts {
+            control: Ok(Control::default()),
+            inputs: Vec::new(),
+            outputs: strings(&["BlackHole 2ch", "MicMic Virtual Device"]),
+            names: strings(&["BlackHole 2ch", "MicMic Virtual Device"]),
+            pactl: false,
+            login: Ok(Login::Off),
+            status: None,
+        };
+        assert_eq!(mic(&f), "MicMic Virtual Device", "automatic");
+        // Not the first cable listed: the one micmic plays to.
+        f.outputs = strings(&["BlackHole 2ch", "CABLE Input (VB-Audio Virtual Cable)"]);
+        f.names = f.outputs.clone();
+        f.names.push("MicMic (VB-Audio Virtual Cable)".into());
+        f.status = status("CABLE Input (VB-Audio Virtual Cable)", "");
+        assert_eq!(mic(&f), "MicMic (VB-Audio Virtual Cable)");
     }
 }

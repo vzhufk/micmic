@@ -13,7 +13,7 @@
 //! `status`, `start`, `stop` and `is_running` are the non-printing cores; the
 //! `*_cmd` functions print for the commands.
 
-use crate::devices::{MICMIC, is_cable, is_virtual};
+use crate::devices::is_cable;
 use crate::engine::{Res, Shared};
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,8 @@ pub struct Status {
     pub background: bool,
     /// Output device open now; empty while waiting for devices.
     pub output: String,
+    /// The microphone call apps pick for `output` (`devices::call_mic`).
+    pub call: String,
     /// Why nothing is open (devices missing); empty while running.
     pub waiting: String,
     /// "auto", "fixed" or "overlay".
@@ -217,6 +219,18 @@ fn profile_name(store: &Store, id: &str) -> String {
     store.load(id).map_or_else(|_| id.to_string(), |p| p.name)
 }
 
+impl Status {
+    /// The microphone to pick in a call app. A run older than the `call` field has
+    /// only its output to go by.
+    pub fn call_mic(&self) -> String {
+        if self.call.is_empty() {
+            crate::devices::call_mic(&self.output, &[])
+        } else {
+            self.call.clone()
+        }
+    }
+}
+
 /// The run's heartbeat and stop request, driven by the supervisor's 250 ms tick.
 pub struct Heartbeat {
     pid: u32,
@@ -225,6 +239,8 @@ pub struct Heartbeat {
     /// This run wrote the status file and has not removed it.
     wrote: bool,
     last: Option<Instant>,
+    /// `Status::call`, set by the supervisor when it opens the devices.
+    pub call: String,
 }
 
 impl Heartbeat {
@@ -239,6 +255,7 @@ impl Heartbeat {
             background,
             wrote: false,
             last: None,
+            call: String::new(),
         }
     }
 
@@ -308,6 +325,7 @@ impl Heartbeat {
         }
         Status {
             pid: self.pid,
+            call: self.call.clone(),
             version: env!("CARGO_PKG_VERSION").into(),
             started: self.started,
             updated: t,
@@ -520,19 +538,6 @@ pub fn stop(store: &Store) -> Res<bool> {
 
 // --- Words for people ---
 
-/// The microphone call apps should pick for `output`: the other end of the cable.
-pub fn call_mic(output: &str) -> String {
-    let l = output.to_lowercase();
-    if !is_virtual(output) {
-        // Linux plays to the sound server, which routes to the MicMic it made.
-        MICMIC.into()
-    } else if (l.contains("cable") || l.contains("voicemeeter")) && output.contains("Input") {
-        output.replacen("Input", "Output", 1)
-    } else {
-        output.into()
-    }
-}
-
 /// "2 h 5 min" and the like.
 pub fn ago(secs: u64) -> String {
     match secs {
@@ -560,8 +565,8 @@ pub fn line(s: &Status) -> String {
     };
     format!(
         "{place}: {profile} -> {}. Pick \"{}\" as the microphone in Teams, Zoom or Discord.",
-        s.output,
-        call_mic(&s.output)
+        s.call_mic(),
+        s.call_mic()
     )
 }
 
@@ -630,9 +635,8 @@ pub fn status_cmd(store: &Store) -> bool {
     );
     if s.waiting.is_empty() {
         println!(
-            "  Output:   {}. Pick \"{}\" as the microphone in your call app.",
-            s.output,
-            call_mic(&s.output)
+            "  Call mic: {} (pick it as the microphone in your call app)",
+            s.call_mic()
         );
         let mode = match s.mode.as_str() {
             "auto" => "automatic: the clearest mic",
@@ -829,11 +833,6 @@ mod tests {
         assert_eq!(utc(951_825_600), "2000-02-29 12:00:00Z");
         assert_eq!(ago(42), "42 s");
         assert_eq!(ago(7500), "2 h 5 min");
-        assert_eq!(
-            call_mic("CABLE Input (VB-Audio Virtual Cable)"),
-            "CABLE Output (VB-Audio Virtual Cable)"
-        );
-        assert_eq!(call_mic("BlackHole 2ch"), "BlackHole 2ch");
         let mut s = running(1, 1, "MicMic");
         s.profile_name = "Clean".into();
         assert_eq!(

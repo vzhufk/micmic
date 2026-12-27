@@ -17,6 +17,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.
 - `micmic autostart`, `micmic status` and the home screen say when the login item will not start micmic (switched off, or the program moved).
 - A mic that connects after micmic started (for example at login) joins without a restart.
+- Every screen and message names the same mic to pick in call apps (macOS: "MicMic Virtual Device", not "BlackHole 2ch"; Windows: "MicMic" after `micmic virtual-mic`, not "CABLE Output").
+- `micmic check` names the virtual mic in use, not the first one it finds.
+- Headphone preview skips speakers whose names the system translates ("Lautsprecher", "Динамики" and others).
+- Linux: the output micmic plays into is labelled "MicMic-internal", so it is not mistaken for a speaker to pick.
 - `micmic check` right after `micmic start` no longer reports a silent mic before the first sound has arrived.
 - `install.sh` names the file a release does not have, instead of failing later with a copy or download error.
 

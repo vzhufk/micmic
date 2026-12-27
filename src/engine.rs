@@ -280,6 +280,10 @@ pub struct Shared {
     pub playback: AtomicBool,
     /// Set by live stream error callbacks; the supervisor rebuilds the streams.
     pub stream_failed: Arc<AtomicBool>,
+    /// Blocks in which a mic ran out of samples and silence filled the gap, and
+    /// times a mic's backlog was thrown away. Counted over the whole run.
+    pub underruns: AtomicU64,
+    pub skips: AtomicU64,
 }
 
 impl Shared {
@@ -291,6 +295,8 @@ impl Shared {
             snapshot: RwLock::new(Snapshot::default()),
             playback: AtomicBool::new(playback),
             stream_failed: Arc::new(AtomicBool::new(false)),
+            underruns: AtomicU64::new(0),
+            skips: AtomicU64::new(0),
         })
     }
 
@@ -758,6 +764,8 @@ struct Mixer {
     levels: Vec<f32>,
     /// Mics in the mix, for the picker (fixed size: no allocation in the callback).
     allowed: [bool; MAX_MICS],
+    /// Live: mics that have delivered samples; gaps before that are start-up.
+    started: [bool; MAX_MICS],
     picker: Picker,
     /// The mixed mic's chain.
     chain: Chain,
@@ -798,6 +806,7 @@ impl Mixer {
             snr: vec![0.0; n],
             levels: vec![-120.0; n],
             allowed: [true; MAX_MICS],
+            started: [false; MAX_MICS],
             picker: Picker::new(n),
             chain: Chain::new(sr),
             chains: (0..n).map(|_| Chain::new(sr)).collect(),
@@ -832,12 +841,22 @@ impl Mixer {
         match &mut self.src {
             Source::Live(cons) => {
                 let mut least = frames;
-                for (c, buf) in cons.iter_mut().zip(&mut self.bufs) {
+                for ((c, buf), started) in cons.iter_mut().zip(&mut self.bufs).zip(&mut self.started) {
                     let got = c.pop_slice(buf);
+                    let counted = self.shared.as_ref().filter(|_| *started);
+                    *started |= got > 0;
+                    if got < frames
+                        && let Some(s) = counted
+                    {
+                        s.underruns.fetch_add(1, Ordering::Relaxed);
+                    }
                     // Keep latency bounded if this mic's clock runs fast.
                     let backlog = c.occupied_len();
                     if backlog > frames * 3 {
                         c.skip(backlog - frames);
+                        if let Some(s) = counted {
+                            s.skips.fetch_add(1, Ordering::Relaxed);
+                        }
                     }
                     buf[got..].fill(0.0);
                     least = least.min(got);
@@ -1042,6 +1061,30 @@ mod tests {
         assert_eq!(m.params.fixed, 1);
         assert_eq!(m.params.settings.hpf_hz, 123.0);
         assert_eq!(shared.snapshot.read().unwrap().active, 1);
+    }
+
+    #[test]
+    fn underruns_and_skips_are_counted_once_a_mic_has_delivered() {
+        let (mut m, mut prods, shared) = test_mixer(1, Control::default());
+        let count = || {
+            let u = shared.underruns.load(Ordering::Relaxed);
+            (u, shared.skips.load(Ordering::Relaxed))
+        };
+        m.block(480); // nothing yet
+        prods[0].push_slice(&[0.0; 100]);
+        m.block(480); // the first samples, a short block
+        assert_eq!(count(), (0, 0));
+        m.block(480);
+        assert_eq!(count(), (1, 0));
+        prods[0].push_slice(&[0.0; 480 * 5]);
+        m.block(480);
+        assert_eq!(count(), (1, 1));
+
+        // A backlog that built up before the output started is not a fault.
+        let (mut m, mut prods, shared) = test_mixer(1, Control::default());
+        prods[0].push_slice(&[0.0; 480 * 5]);
+        m.block(480);
+        assert_eq!(shared.skips.load(Ordering::Relaxed), 0);
     }
 
     #[test]

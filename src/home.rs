@@ -1669,7 +1669,14 @@ mod tests {
         assert!(output_text(&c, &outs).contains("not a virtual mic"));
         c.out = "CABLE Input (VB-Audio Virtual Cable)".into();
         assert!(output_text(&c, &outs).contains("not connected"));
-        assert!(!install_hint().is_empty());
+        let step = if cfg!(target_os = "macos") {
+            "brew install --cask blackhole-2ch"
+        } else if cfg!(windows) {
+            "vb-audio.com/Cable"
+        } else {
+            "Automatic"
+        };
+        assert!(install_hint().contains(step), "{}", install_hint());
     }
 
     #[test]

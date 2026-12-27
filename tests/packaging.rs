@@ -1,0 +1,95 @@
+//! The packaging and install scripts must agree with each other; only a release
+//! would show it otherwise.
+
+fn read(file: &str) -> String {
+    let path = format!("{}/{file}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+#[test]
+fn install_scripts_ask_for_files_that_are_built() {
+    let package = read("scripts/package.sh");
+    let (sh, ps1) = (read("scripts/install.sh"), read("scripts/install.ps1"));
+    for (built, script, wanted) in [
+        ("micmic-v$version-macos", &sh, "-macos.dmg"),
+        ("micmic-v$version-linux-x64", &sh, "-linux-x64.deb"),
+        ("micmic-v$version-linux-x64", &sh, "-linux-x64.tar.gz"),
+        ("micmic-v$version-windows-x64", &ps1, "-windows-x64"),
+    ] {
+        assert!(package.contains(built), "package.sh builds {built}");
+        assert!(script.contains(wanted), "install script asks for {wanted}");
+    }
+    // The .dmg holds the .pkg the script installs.
+    assert!(package.contains("/micmic.pkg") && sh.contains("/micmic.pkg"));
+}
+
+#[test]
+fn the_vb_cable_package_is_one_and_the_same_everywhere() {
+    let package = read("scripts/package.sh");
+    let ps1 = read("scripts/install.ps1");
+    let zip = "VBCABLE_Driver_Pack46.zip";
+    for file in [
+        &package,
+        &ps1,
+        &read("scripts/micmic.wxs"),
+        &read("src/win_mic.rs"),
+    ] {
+        assert!(file.contains(zip), "{zip}");
+    }
+    let sum = package
+        .split(|c: char| !c.is_ascii_hexdigit())
+        .find(|w| w.len() == 64)
+        .expect("package.sh pins a SHA-256");
+    assert!(ps1.contains(sum), "install.ps1 pins the same SHA-256");
+    // VB-Audio's condition for shipping it.
+    assert!(ps1.contains("www.vb-cable.com") && ps1.contains("donationware"));
+}
+
+#[test]
+fn the_windows_installer_takes_only_files_that_are_staged() {
+    let package = read("scripts/package.sh");
+    let wxs = read("scripts/micmic.wxs");
+    let staged = package.lines().find(|l| l.starts_with("docs=(")).unwrap();
+    for part in wxs.split("$(Source)\\").skip(1) {
+        let file = part.split('"').next().unwrap();
+        assert!(
+            staged.contains(file) || file == "micmic.exe" || file.starts_with("VBCABLE"),
+            "{file} is in micmic.wxs but not staged"
+        );
+    }
+    // Where the installer puts micmic is where the script looks for it.
+    assert!(wxs.contains(r#"Name="Programs""#));
+    assert!(read("scripts/install.ps1").contains(r"Programs\micmic\micmic.exe"));
+}
+
+#[test]
+fn the_readme_points_at_scripts_that_exist() {
+    let readme = read("README.md");
+    for script in ["scripts/install.sh", "scripts/install.ps1"] {
+        assert!(readme.contains(script), "{script}");
+        read(script);
+    }
+}
+
+/// The checksum is checked before anything is mounted or installed.
+#[cfg(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")))]
+#[test]
+fn a_download_with_a_wrong_checksum_is_not_installed() {
+    let dir = std::env::temp_dir().join(format!("micmic-bad-sum-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut sums = String::new();
+    for suffix in ["-macos.dmg", "-linux-x64.deb", "-linux-x64.tar.gz"] {
+        std::fs::write(dir.join(format!("micmic-v0{suffix}")), "not the package").unwrap();
+        sums += &format!("{}  micmic-v0{suffix}\n", "0".repeat(64));
+    }
+    std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+    let out = std::process::Command::new("sh")
+        .arg(format!("{}/scripts/install.sh", env!("CARGO_MANIFEST_DIR")))
+        .env("MICMIC_DIST", &dir)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && err.contains("does not match"), "{err}");
+}

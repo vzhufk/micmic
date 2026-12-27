@@ -355,6 +355,17 @@ mod tests {
     }
 
     #[test]
+    fn a_first_run_reads_the_defaults_writes_nothing_then_saves() {
+        let s = temp_store("first-run");
+        let c = s.read_control().unwrap();
+        assert!(c.mics.is_empty() && c.out.is_empty(), "automatic mic and output");
+        assert!(!s.dir().exists(), "reading creates nothing");
+        s.save_control(&c).unwrap();
+        assert!(s.config_path().is_file());
+        let _ = std::fs::remove_dir_all(s.dir());
+    }
+
+    #[test]
     fn config_round_trips() {
         let s = temp_store("cfg");
         let c = Control {

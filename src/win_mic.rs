@@ -312,4 +312,22 @@ mod tests {
         );
         assert!(plan(&all[3..], false).is_err(), "no VB-Cable");
     }
+
+    #[test]
+    fn finishes_a_half_done_setup_and_leaves_the_paid_cables() {
+        let half = [
+            end("MicMic", CABLE, true, false),
+            end("CABLE In 16ch", CABLE, false, false),
+            end("CABLE-A Output", "VB-Audio Cable A", true, false),
+        ];
+        assert_eq!(
+            plan(&half, false).unwrap(),
+            [Change::Show(half[1].id.clone(), false)]
+        );
+        let err = plan(&half[2..], false).unwrap_err().to_string();
+        assert!(
+            err.contains("vb-audio.com/Cable") && err.contains("restart"),
+            "{err}"
+        );
+    }
 }

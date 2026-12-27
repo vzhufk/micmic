@@ -302,7 +302,7 @@ pub fn status_lines(s: Option<&Status>, now: u64, w: usize) -> Vec<Line> {
             &s.profile_name
         };
         let from = format!("Callers hear  {}  {}", s.mic, level(s.in_db));
-        let to = format!("->  {profile}  ->  {}", s.output);
+        let to = format!("->  {profile}  ->  {}", s.call_mic());
         // Two lines when one would cut the output off.
         if from.chars().count() + 2 + to.chars().count() < w {
             v.push(plain(format!("{from}  {to}")));
@@ -317,7 +317,7 @@ pub fn status_lines(s: Option<&Status>, now: u64, w: usize) -> Vec<Line> {
         } else {
             v.push(dim(format!(
                 "{IN}In Teams, Zoom or Discord pick the microphone \"{}\".",
-                service::call_mic(&s.output)
+                s.call_mic()
             )));
         }
         for m in &s.mic_profiles {
@@ -441,8 +441,13 @@ pub fn next_mic(c: &Control, real: &[String]) -> Option<String> {
 }
 
 /// Outputs to offer for callers: the virtual cables call apps can pick as a mic.
+/// A BlackHole that micmic's own device stands for is left out: they are one mic.
 pub fn output_choices(outs: &[String]) -> Vec<String> {
-    outs.iter().filter(|n| devices::is_cable(n)).cloned().collect()
+    let hidden = devices::wrapped(outs);
+    outs.iter()
+        .filter(|n| devices::is_cable(n) && Some(n.as_str()) != hidden)
+        .cloned()
+        .collect()
 }
 
 /// The name "Automatic" plays to now.
@@ -595,10 +600,10 @@ pub fn mic_text(c: &Control, real: &[String]) -> String {
 }
 
 /// The Output row.
-pub fn output_text(c: &Control, outs: &[String]) -> String {
+pub fn output_text(c: &Control, outs: &[String], names: &[String]) -> String {
     if c.out.is_empty() {
         return match auto_name(outs) {
-            Some(n) => format!("Automatic: {n} (virtual mic)"),
+            Some(n) => format!("Automatic: {} (virtual mic)", devices::call_mic(&n, names)),
             None if cfg!(target_os = "linux") => "Automatic: MicMic (made when micmic starts)".into(),
             None => "Automatic: no virtual mic found (Enter shows how to get one)".into(),
         };
@@ -608,7 +613,7 @@ pub fn output_text(c: &Control, outs: &[String]) -> String {
     } else if !outs.contains(&c.out) {
         format!("{} (not connected)", c.out)
     } else {
-        format!("{} (virtual mic)", c.out)
+        format!("{} (virtual mic)", devices::call_mic(&c.out, names))
     }
 }
 
@@ -695,6 +700,8 @@ struct Home<'a> {
     picks: Vec<Pick>,
     inputs: Vec<String>,
     outs: Vec<String>,
+    /// Every device name (`devices::call_mic`).
+    names: Vec<String>,
     /// Outputs that may be worn, whatever their name (`devices::worn`).
     worn: Vec<String>,
     devices_at: Instant,
@@ -718,6 +725,7 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         picks: Vec::new(),
         inputs: Vec::new(),
         outs: Vec::new(),
+        names: Vec::new(),
         worn: Vec::new(),
         devices_at: Instant::now(),
         phones: None,
@@ -758,6 +766,7 @@ impl Home<'_> {
         let outs = outputs(self.host);
         self.worn = devices::worn(&outs);
         self.outs = outs.into_iter().map(|(n, _)| n).collect();
+        self.names = devices::names(self.host);
         self.devices_at = Instant::now();
         self.login = crate::autostart::state().ok();
     }
@@ -863,7 +872,7 @@ impl Home<'_> {
         let values = [
             profile_text(self.store, c, &self.picks),
             mic_text(c, &self.inputs),
-            output_text(c, &self.outs),
+            output_text(c, &self.outs, &self.names),
             match &self.login {
                 Some(Login::On) => "On".into(),
                 Some(Login::Off) => "Off".into(),
@@ -1125,17 +1134,25 @@ impl Home<'_> {
         let mut items = vec![Item {
             label: format!(
                 "Automatic: {}",
-                auto.as_deref().unwrap_or("MicMic (made when micmic starts)")
+                auto.as_deref().map_or_else(
+                    || "MicMic (made when micmic starts)".into(),
+                    |n| devices::call_mic(n, &self.names)
+                )
             ),
             detail: "MicMic if you have it, else the first virtual cable.".into(),
         }];
-        items.extend(cables.iter().map(|n| Item {
-            label: n.clone(),
-            detail: format!("Call apps pick \"{}\" as their microphone.", service::call_mic(n)),
+        items.extend(cables.iter().map(|n| {
+            let call = devices::call_mic(n, &self.names);
+            Item {
+                detail: format!("Call apps pick \"{call}\" as their microphone."),
+                label: call,
+            }
         }));
         let cur = cables
             .iter()
-            .position(|n| *n == self.draft.out)
+            .position(|n| {
+                devices::call_mic(n, &self.names) == devices::call_mic(&self.draft.out, &self.names)
+            })
             .map_or(0, |i| i + 1);
         let Some(i) = self.pick("Output: the virtual mic callers get", &items, cur)? else {
             return Ok(());
@@ -1146,10 +1163,8 @@ impl Home<'_> {
         } else {
             self.draft.out.clone()
         };
-        self.msg = format!(
-            "Output: {to}. In call apps pick the microphone \"{}\".",
-            service::call_mic(&to)
-        );
+        let call = devices::call_mic(&to, &self.names);
+        self.msg = format!("Output: {call}. In call apps pick the microphone \"{call}\".");
         Ok(())
     }
 
@@ -1580,7 +1595,7 @@ fn run_screen(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice
     let (w, h) = term_size();
     let c = shared.control();
     let monitor = live.monitor();
-    let (output, waiting) = live.device();
+    let (output, waiting, call) = live.device();
     let f = feed(&c.out, monitor.is_some(), live.held.load(Ordering::Relaxed));
     let (top, who) = feed_words(f);
     let (id, on) = k.now(&c);
@@ -1611,7 +1626,8 @@ fn run_screen(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice
         Some((mic, in_db, _, _)) => {
             let p = if c.bypass { "raw mic (bypass)" } else { &profile };
             let from = format!("{who}  {mic}  {}", level(*in_db));
-            let to = format!("->  {p}  ->  {output}");
+            let shown = if f == Feed::Callers { &call } else { &output };
+            let to = format!("->  {p}  ->  {shown}");
             if from.chars().count() + 2 + to.chars().count() < w {
                 v.push(plain(format!("{from}  {to}")));
             } else {
@@ -1625,10 +1641,7 @@ fn run_screen(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice
             } else if c.muted {
                 "MUTED: callers hear silence (`micmic unmute`).".to_string()
             } else {
-                format!(
-                    "In Teams, Zoom or Discord pick the microphone \"{}\".",
-                    service::call_mic(&output)
-                )
+                format!("In Teams, Zoom or Discord pick the microphone \"{call}\".")
             };
             v.extend(indented(&note, w));
         }
@@ -1787,13 +1800,19 @@ mod tests {
         assert_eq!(auto_name(&outs).as_deref(), Some("MicMic"));
         assert!(output_choices(&outs[..2]).is_empty());
         let mut c = Control::default();
-        assert_eq!(output_text(&c, &outs), "Automatic: MicMic (virtual mic)");
+        assert_eq!(output_text(&c, &outs, &outs), "Automatic: MicMic (virtual mic)");
         c.out = "BlackHole 2ch".into();
-        assert_eq!(output_text(&c, &outs), "BlackHole 2ch (virtual mic)");
+        assert_eq!(output_text(&c, &outs, &outs), "BlackHole 2ch (virtual mic)");
+        // With micmic's own device over BlackHole, the two are one mic to pick.
+        let mac: Vec<String> = ["BlackHole 2ch", "MicMic Virtual Device"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(output_choices(&mac), ["MicMic Virtual Device"]);
+        assert_eq!(output_text(&c, &mac, &mac), "MicMic Virtual Device (virtual mic)");
         c.out = "External Headphones".into();
-        assert!(output_text(&c, &outs).contains("not a virtual mic"));
+        assert!(output_text(&c, &outs, &outs).contains("not a virtual mic"));
         c.out = "CABLE Input (VB-Audio Virtual Cable)".into();
-        assert!(output_text(&c, &outs).contains("not connected"));
+        assert!(output_text(&c, &outs, &outs).contains("not connected"));
         let step = if cfg!(target_os = "macos") {
             "brew install --cask blackhole-2ch"
         } else if cfg!(windows) {

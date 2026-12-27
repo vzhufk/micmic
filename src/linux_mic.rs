@@ -39,7 +39,7 @@ fn needed(sinks: &str, sources: &str) -> Vec<(Vec<String>, &'static str)> {
     let mut calls = Vec::new();
     if !listed(sinks, SINK) {
         let name = format!("sink_name={SINK}");
-        let args = [&*name, "sink_properties=device.description=MicMic-output"];
+        let args = [&*name, "sink_properties=device.description=MicMic-internal"];
         calls.push((
             module("module-null-sink", &args),
             "could not create the MicMic output",

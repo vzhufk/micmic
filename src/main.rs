@@ -591,7 +591,12 @@ fn supervise(
             },
         };
         live.held.store(why.is_some(), Ordering::Relaxed);
-        live.set_device(&out_name, &waiting);
+        beat.call = if out_name.is_empty() {
+            String::new()
+        } else {
+            devices::call_mic(&out_name, &devices::names(host))
+        };
+        live.set_device(&out_name, &waiting, &beat.call);
         beat.beat(store, shared, &out_name, &waiting, wants() && why.is_none(), true);
         let mut waited = 0;
         loop {
@@ -797,8 +802,14 @@ fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String
     };
     let out_name = out_name.clone();
     let run = engine::start(shared, chosen, out_dev.clone())?;
+    let to = if devices::is_cable(&out_name) {
+        let call = devices::call_mic(&out_name, &devices::names(host));
+        format!("{call} (pick it as the microphone in call apps)")
+    } else {
+        out_name.clone()
+    };
     let mut msg = format!(
-        "Mics: {}\nOutput: {out_name}",
+        "Mics: {}\nOutput: {to}",
         c.mics
             .iter()
             .filter(|m| !missing.contains(&m.name))

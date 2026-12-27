@@ -115,7 +115,7 @@ pub fn verify(s: Option<&Status>, c: &Control, saved_at: u64) -> Result<String, 
                 .into()
         });
     }
-    Ok(service::call_mic(&s.output))
+    Ok(s.call_mic())
 }
 
 fn body(text: &str, style: Style, w: usize) -> impl Iterator<Item = Line> {

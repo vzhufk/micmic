@@ -16,6 +16,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - Windows: start at login no longer leaves a console window that ends micmic when closed.
 - Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.
 - `micmic autostart`, `micmic status` and the home screen say when the login item will not start micmic (switched off, or the program moved).
+- `micmic doctor` accepts a soft voice: the "softly" line may be quieter, and so may every line in a very quiet room.
+- `micmic doctor` waits 3 s of silence before ending a line, so slow readers are not cut off, and says any language is fine.
+- `micmic doctor` eases a built-in profile's low cut for a deep voice, and lowers `min_speech_db` for a quiet one.
+- Tone findings describe the sound ("strong around 1 kHz") instead of the person ("nasal"); voices near 165 Hz are no longer compared against a curve that jumps.
+- `micmic devices` marks software mics (NVIDIA Broadcast, Sonar and the like) as already processed.
 - A mic that connects after micmic started (for example at login) joins without a restart.
 - Every screen and message names the same mic to pick in call apps (macOS: "MicMic Virtual Device", not "BlackHole 2ch"; Windows: "MicMic" after `micmic virtual-mic`, not "CABLE Output").
 - `micmic check` names the virtual mic in use, not the first one it finds.

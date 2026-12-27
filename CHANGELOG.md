@@ -4,6 +4,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Added
+- Windows: the `.msi` installs VB-CABLE (VB-Audio donationware, www.vb-cable.com) if it is missing, and names its mic "MicMic" after the restart.
+
+### Changed
+- The `.deb` installs `pulseaudio-utils`, which micmic needs to create its virtual mic.
+
 ## [1.1.0]
 
 ### Added

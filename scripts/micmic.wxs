@@ -10,9 +10,17 @@
         <Directory Id="INSTALLFOLDER" Name="micmic" />
       </Directory>
     </StandardDirectory>
+    <!-- First install only: VB-Cable if it is missing, else name its mic MicMic. -->
+    <CustomAction Id="VirtualMic" FileRef="MicmicExe" ExeCommand="virtual-mic" Return="asyncNoWait" />
+    <InstallExecuteSequence>
+      <Custom Action="VirtualMic" After="InstallFinalize"
+              Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND UILevel &gt; 2" />
+    </InstallExecuteSequence>
     <Feature Id="Main">
       <Component Directory="INSTALLFOLDER" Guid="3E8A41D7-5C92-4B0F-A6D4-91F27C3B85EA">
-        <File Source="$(Source)\micmic.exe" KeyPath="yes" />
+        <File Id="MicmicExe" Source="$(Source)\micmic.exe" KeyPath="yes" />
+        <!-- VB-Audio's package as it is (donationware, www.vb-cable.com). -->
+        <File Source="$(Source)\VBCABLE_Driver_Pack46.zip" />
         <File Source="$(Source)\README.md" />
         <File Source="$(Source)\LICENSE-MIT" />
         <File Source="$(Source)\LICENSE-APACHE" />

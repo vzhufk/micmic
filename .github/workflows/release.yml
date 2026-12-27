@@ -76,7 +76,7 @@ jobs:
           cat > notes.md <<EOF
           | System | Download |
           |---|---|
-          | Windows | \`.msi\` (no admin rights; adds \`micmic\` to PATH) |
+          | Windows | \`.msi\` (adds \`micmic\` to PATH; sets up [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, all participations welcome) |
           | macOS, Apple silicon and Intel | \`.dmg\`, then open \`micmic.pkg\` |
           | Debian, Ubuntu | \`.deb\` |
           | Portable | \`.zip\`, \`.tar.gz\` |

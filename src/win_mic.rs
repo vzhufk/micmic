@@ -64,6 +64,9 @@ pub fn run(_undo: bool, _elevated: bool) -> Res<()> {
 
 #[cfg(windows)]
 pub fn run(undo: bool, elevated: bool) -> Res<()> {
+    if crate::simulated().is_some() {
+        return Err("a simulated computer has no VB-Cable to change".into());
+    }
     let all = com::endpoints()?;
     if !undo && !all.iter().any(|e| e.interface == CABLE) {
         if let Some(zip) = package() {

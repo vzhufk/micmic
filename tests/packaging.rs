@@ -93,3 +93,25 @@ fn a_download_with_a_wrong_checksum_is_not_installed() {
     let err = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success() && err.contains("does not match"), "{err}");
 }
+
+/// The Windows script stops at the checksum, before the installer runs.
+#[cfg(windows)]
+#[test]
+fn a_windows_download_with_a_wrong_checksum_is_not_installed() {
+    let dir = std::env::temp_dir().join(format!("micmic-bad-msi-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("micmic-v0-windows-x64.msi"), "not the package").unwrap();
+    let sums = format!("{}  micmic-v0-windows-x64.msi\n", "0".repeat(64));
+    std::fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(format!("{}/scripts/install.ps1", env!("CARGO_MANIFEST_DIR")))
+        .env("MICMIC_DIST", &dir)
+        .env("MICMIC_SKIP_DRIVER", "1")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success() && err.contains("does not match"), "{err}");
+}

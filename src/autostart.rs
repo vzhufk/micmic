@@ -195,6 +195,9 @@ pub fn turn_off(store: &Store) -> Res<bool> {
 
 #[cfg_attr(windows, allow(dead_code))]
 fn home() -> Res<PathBuf> {
+    if let Some(d) = crate::simulated() {
+        return Ok(d);
+    }
     std::env::var_os("HOME")
         .map(PathBuf::from)
         .ok_or_else(|| "HOME is not set".into())
@@ -307,8 +310,31 @@ pub fn windows_command(exe: &Path) -> String {
 
 #[cfg(target_os = "macos")]
 fn run(cmd: &mut Command) -> Res<bool> {
+    if let Some(dir) = crate::simulated() {
+        return pretend_launchctl(&dir, cmd);
+    }
     let out = cmd.output()?;
     Ok(out.status.success())
+}
+
+/// `launchctl` of a simulated computer: note the call in `system.log`; the file
+/// `loaded` there says whether the agent is loaded.
+#[cfg(target_os = "macos")]
+fn pretend_launchctl(dir: &Path, cmd: &Command) -> Res<bool> {
+    use std::io::Write;
+    let args: Vec<_> = cmd.get_args().map(|a| a.to_string_lossy()).collect();
+    let mut log = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("system.log"))?;
+    writeln!(log, "launchctl {}", args.join(" "))?;
+    let loaded = dir.join("loaded");
+    Ok(match args.first().map(|a| a.as_ref()) {
+        Some("print") => loaded.exists(),
+        Some("bootstrap") => std::fs::write(loaded, "").is_ok(),
+        Some("bootout") => std::fs::remove_file(loaded).is_ok(),
+        _ => false,
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -432,6 +458,10 @@ fn bootstrap(domain: &str, path: &Path) -> bool {
 /// when there is none or launchd refused, so the caller starts micmic itself.
 #[cfg(target_os = "macos")]
 pub fn kickstart() -> bool {
+    // A simulated launchd runs nothing: the caller starts micmic itself.
+    if crate::simulated().is_some() {
+        return false;
+    }
     let (Ok(path), Ok(d)) = (agent_path(), domain()) else {
         return false;
     };
@@ -453,9 +483,25 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(windows)]
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 
+/// The file standing in for the `micmic` value of `key` on a simulated computer.
+#[cfg(windows)]
+fn pretend_key(key: &str) -> Option<PathBuf> {
+    crate::simulated().map(|d| d.join(format!("registry-{}", key.replace('\\', "-"))))
+}
+
 /// `reg add` or `reg delete` on the `micmic` value of a key under HKCU.
 #[cfg(windows)]
 fn reg(verb: &str, key: &str, rest: &[&str]) -> Res<()> {
+    if let Some(file) = pretend_key(key) {
+        match (verb, rest.last()) {
+            ("add", Some(data)) => {
+                let bytes: Vec<u8> = data.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                std::fs::write(file, bytes)?;
+            }
+            _ => std::fs::remove_file(file)?,
+        }
+        return Ok(());
+    }
     let out = Command::new("reg")
         .arg(verb)
         .arg(format!(r"HKCU\{key}"))
@@ -474,6 +520,9 @@ fn reg(verb: &str, key: &str, rest: &[&str]) -> Res<()> {
 /// garbles a path with non-ASCII letters.
 #[cfg(windows)]
 fn reg_read(key: &str, types: u32) -> Res<Option<Vec<u8>>> {
+    if let Some(file) = pretend_key(key) {
+        return Ok(std::fs::read(file).ok());
+    }
     #[link(name = "advapi32")]
     unsafe extern "system" {
         fn RegGetValueW(
@@ -561,6 +610,9 @@ fn rewrite(exe: &Path, store: &Store) -> Res<()> {
 
 #[cfg(not(any(target_os = "macos", windows)))]
 fn desktop_path() -> Res<PathBuf> {
+    if let Some(d) = crate::simulated() {
+        return Ok(d.join("autostart").join("micmic.desktop"));
+    }
     let base = match std::env::var_os("XDG_CONFIG_HOME") {
         Some(d) => PathBuf::from(d),
         None => home()?.join(".config"),

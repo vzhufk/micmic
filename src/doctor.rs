@@ -1443,6 +1443,10 @@ fn to_clipboard(text: &str) -> bool {
             ("xsel", &["--clipboard", "--input"]),
         ]
     };
+    // A test must not replace the clipboard.
+    if crate::simulated().is_some() {
+        return false;
+    }
     for (cmd, args) in tools {
         let Ok(mut child) = std::process::Command::new(cmd)
             .args(*args)

@@ -788,7 +788,7 @@ impl RunKeys {
         let mut k = Self {
             store,
             live,
-            host: cpal::default_host(),
+            host: crate::devices::host(),
             layer,
             start: Default::default(),
             list,

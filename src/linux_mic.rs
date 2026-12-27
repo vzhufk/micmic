@@ -59,6 +59,9 @@ fn needed(sinks: &str, sources: &str) -> Vec<(Vec<String>, &'static str)> {
 
 /// Make sure MicMic exists. Call before any other thread starts (it sets an env var).
 pub fn ensure() -> Result<(), String> {
+    if crate::simulated().is_some() {
+        return Ok(());
+    }
     let sinks = pactl(&["list", "short", "sinks"])
         .ok_or("pactl not found: install pipewire-pulse or pulseaudio-utils to get the MicMic mic")?;
     let sources = pactl(&["list", "short", "sources"]).unwrap_or_default();

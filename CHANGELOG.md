@@ -17,6 +17,8 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.
 - `micmic autostart`, `micmic status` and the home screen say when the login item will not start micmic (switched off, or the program moved).
 - A mic that connects after micmic started (for example at login) joins without a restart.
+- `micmic check` right after `micmic start` no longer reports a silent mic before the first sound has arrived.
+- `install.sh` names the file a release does not have, instead of failing later with a copy or download error.
 
 ## [1.2.0]
 

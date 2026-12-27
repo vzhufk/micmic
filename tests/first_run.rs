@@ -16,6 +16,9 @@ fn micmic(config: &Path, args: &[&str]) -> Output {
         .args(args)
         .env("XDG_CONFIG_HOME", config)
         .env("APPDATA", config)
+        // A debug build then sees a simulated computer with nothing plugged in, not
+        // this one's devices and login items.
+        .env("MICMIC_SIM", config.join("sim"))
         .stdin(Stdio::null())
         .output()
         .unwrap()

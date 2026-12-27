@@ -96,7 +96,7 @@ fn action<S: AsRef<str>>(outs: &[S], may_install: bool) -> Action {
 }
 
 fn names() -> Vec<String> {
-    outputs(&cpal::default_host())
+    outputs(&crate::devices::host())
         .into_iter()
         .map(|(n, _)| n)
         .collect()
@@ -194,6 +194,10 @@ fn install() -> Result<(), String> {
 
 /// Make sure the device exists. `may_install`: a person is at the terminal.
 pub fn ensure(may_install: bool) -> Result<(), String> {
+    // A simulated computer has no Core Audio and no Homebrew.
+    if crate::simulated().is_some() {
+        return Ok(());
+    }
     match action(&names(), may_install) {
         Action::Nothing => Ok(()),
         Action::Wrap(cable) => create(cable),

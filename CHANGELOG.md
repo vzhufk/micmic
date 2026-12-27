@@ -4,7 +4,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+## [2.0.0]
+
 ### Added
+- Windows: the `.msi` installs VB-CABLE (VB-Audio donationware, www.vb-cable.com) if it is missing, and names its mic "MicMic" after the restart.
 - The mouse works: click a setting, a button or a list entry, and scroll long screens. To select text while micmic is open, hold Option or Shift.
 - "Hear myself" on the home screen is a switch (`h`), with `b` for raw mic against your profile; it replaces the separate listening screen. The `micmic run` panel has the same switch. It plays on the system's default output when that is headphones.
 - `micmic adaptive`: off until `adaptive on`. While micmic runs in the background it measures the voice on the mic in use (numbers only, no audio saved or sent) and suggests a profile named "Adaptive"; `adaptive accept` applies it (`doctor --undo` goes back), `adaptive use always` follows it in small steps.
@@ -36,12 +39,6 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - Linux: the output micmic plays into is labelled "MicMic-internal", so it is not mistaken for a speaker to pick.
 - `micmic check` right after `micmic start` no longer reports a silent mic before the first sound has arrived.
 - `install.sh` names the file a release does not have, instead of failing later with a copy or download error.
-
-## [1.2.0]
-
-### Added
-- Windows: the `.msi` installs VB-CABLE (VB-Audio donationware, www.vb-cable.com) if it is missing, and names its mic "MicMic" after the restart.
-
 ### Changed
 - The `.deb` installs `pulseaudio-utils`, which micmic needs to create its virtual mic.
 

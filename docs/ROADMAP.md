@@ -29,8 +29,8 @@ Status: runs on macOS with real mics. Windows and Linux are little tried by hand
 - MicMic virtual mic: Linux via pactl (untested), macOS script that builds BlackHole renamed (untested without Xcode).
 
 ## Install
-- [x] Publish releases (`v1.0.0`, `v1.1.0`) with `.msi`, `.dmg`, `.deb` and archives.
-- [x] Windows `.msi` carries VB-CABLE and sets it up (1.2.0, not yet released).
+- [x] Publish releases (`v1.0.0`, `v1.1.0`, `v2.0.0`) with `.msi`, `.dmg`, `.deb` and archives.
+- [x] Windows `.msi` carries VB-CABLE and sets it up (2.0.0).
 - [x] One-command install scripts with checksums (`scripts/install.sh`, `scripts/install.ps1`), run in CI against the built packages.
 - [x] Linux: create the MicMic virtual mic with pactl at start (not yet tried on Linux).
 - [x] macOS: script that builds BlackHole renamed MicMic (`scripts/macos-virtual-mic.sh`).

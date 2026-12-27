@@ -3,7 +3,7 @@
 #
 #   irm https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.ps1 | iex
 #
-# $env:MICMIC_VERSION = '1.2.0'   that release instead of the latest
+# $env:MICMIC_VERSION = '2.0.0'   that release instead of the latest
 # $env:MICMIC_DIST = 'dist'       packages and SHA256SUMS from a folder (CI, offline)
 # $env:MICMIC_SKIP_DRIVER = '1'   micmic only
 # $env:MICMIC_NO_LAUNCH = '1'     do not offer to start micmic at the end
@@ -66,7 +66,7 @@ function Install-Micmic {
 
     if (-not $env:MICMIC_SKIP_DRIVER) {
         $cable = Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -like '*VB-Audio Virtual Cable*' }
-        # Releases from 1.2.0 carry VB-CABLE next to micmic.exe and set it up themselves.
+        # Releases from 2.0.0 carry VB-CABLE next to micmic.exe and set it up themselves.
         $restart = -not $cable
         $carried = Test-Path (Join-Path (Split-Path $exe) 'VBCABLE_Driver_Pack46.zip')
         if ($cable -or $carried) {

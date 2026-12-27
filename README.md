@@ -24,7 +24,7 @@ Two steps: the audio driver, then micmic. Call apps hear micmic through a **virt
    ```
    The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices). Then open **micmic** from the Start menu (the script offers to start it for you when no restart is needed).
 
-The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 1.2.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). Both add **micmic** to the Start menu; it opens in a terminal window that stays open. The `.msi` is not signed: choose **More info > Run anyway**.
+The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 2.0.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). Both add **micmic** to the Start menu; it opens in a terminal window that stays open. The `.msi` is not signed: choose **More info > Run anyway**.
 
 ### macOS (Apple silicon and Intel)
 The audio driver needs an administrator; micmic itself does not. No administrator rights on this Mac? [Ask IT](#asking-it-for-the-mac-audio-driver) for the driver.
@@ -86,7 +86,7 @@ This builds micmic and puts it in `~/.cargo/bin`, so `micmic` works in any termi
 After `git pull`, run `cargo install --path .` again to update. `cargo uninstall micmic` removes it.
 
 ## Status
-**Early.** 1.1.0 is the latest [release](https://github.com/vzhufk/micmic/releases); this source is 1.2.0.
+**Early.** 2.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
 
 | Platform | State |
 |---|---|
@@ -100,7 +100,7 @@ Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor
 Type `micmic` in a terminal. The home screen is the main way to use it:
 
 ```
- ((•)) micmic  your voice, clearer on every call                         v1.2.0
+ ((•)) micmic  your voice, clearer on every call                         v2.0.0
 
 ╭──────────────────────────────────────────────────────────────────────────────╮
 │ ● Live in the background (2 h 5 min) · starts at login                       │

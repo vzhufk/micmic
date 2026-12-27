@@ -5,7 +5,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
 #
-# MICMIC_VERSION=1.2.0  that release instead of the latest
+# MICMIC_VERSION=2.0.0  that release instead of the latest
 # MICMIC_DIST=dist      packages and SHA256SUMS from a folder (CI, offline)
 # MICMIC_USER=1         ~/.local/bin even with administrator rights
 set -eu

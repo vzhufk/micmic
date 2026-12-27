@@ -1,6 +1,6 @@
 [package]
 name = "micmic"
-version = "1.2.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Cross-platform CLI that picks the clearest mic, levels and cleans your voice, and feeds a virtual microphone. Tuned from the terminal, with a doctor that measures your voice."

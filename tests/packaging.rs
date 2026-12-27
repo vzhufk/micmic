@@ -79,6 +79,24 @@ fn the_readme_points_at_scripts_that_exist() {
     }
 }
 
+/// The .msi and the script make the same Start menu entry: micmic in a terminal that
+/// stays open.
+#[test]
+fn both_windows_installs_add_a_start_menu_shortcut() {
+    let wxs = read("scripts/micmic.wxs");
+    assert!(wxs.contains(r#"Directory="ProgramMenuFolder" Name="micmic""#));
+    assert!(wxs.contains(r#"Arguments="/k &quot;&quot;[INSTALLFOLDER]micmic.exe&quot;&quot;""#));
+    let ps1 = read("scripts/install.ps1");
+    assert!(ps1.contains("'micmic.lnk'") && ps1.contains(r#"$open = "/k `"`"$exe`"`"""#));
+}
+
+/// The install script sends people to a README section.
+#[test]
+fn the_paragraph_for_it_is_where_the_script_says() {
+    assert!(read("scripts/install.sh").contains("#asking-it-for-the-mac-audio-driver"));
+    assert!(read("README.md").contains("\n#### Asking IT for the Mac audio driver\n"));
+}
+
 /// The checksum is checked before anything is mounted or installed.
 #[cfg(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")))]
 #[test]

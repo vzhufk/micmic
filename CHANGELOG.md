@@ -13,6 +13,8 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - `micmic status` counts gaps and skips in the mics' sound.
 - Plain mode for screen readers: `micmic --plain` or `MICMIC_PLAIN=1` gives numbered menus and ordinary lines for the home screen and setup, with levels in words.
 - The setup's tune and start-at-login steps have a Back button.
+- Windows: a "micmic" Start menu entry (`.msi` and `install.ps1`) that opens micmic in a terminal which stays open; `install.ps1` offers to start it.
+- `install.sh` installs to `~/.local/bin` without administrator rights when the account has none, `sudo` fails or `MICMIC_USER=1` is set, and says how to add it to PATH.
 
 ### Fixed
 - Short windows (40x15): every action on the home screen stays in view, and long boxes scroll with ↑/↓ instead of being cut off.
@@ -27,6 +29,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - A mic that connects after micmic started (for example at login) joins without a restart.
 - Every screen and message names the same mic to pick in call apps (macOS: "MicMic Virtual Device", not "BlackHole 2ch"; Windows: "MicMic" after `micmic virtual-mic`, not "CABLE Output").
 - `micmic check` names the virtual mic in use, not the first one it finds.
+- Linux: `micmic autostart` and `micmic check` no longer say micmic starts at login on a window manager that ignores autostart entries; they give the line to add to its config.
 - Headphone preview skips speakers whose names the system translates ("Lautsprecher", "Динамики" and others).
 - Linux: the output micmic plays into is labelled "MicMic-internal", so it is not mistaken for a speaker to pick.
 - `micmic check` right after `micmic start` no longer reports a silent mic before the first sound has arrived.

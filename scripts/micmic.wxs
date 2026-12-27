@@ -10,6 +10,7 @@
         <Directory Id="INSTALLFOLDER" Name="micmic" />
       </Directory>
     </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
     <!-- First install only: VB-Cable if it is missing, else name its mic MicMic. -->
     <CustomAction Id="VirtualMic" FileRef="MicmicExe" ExeCommand="virtual-mic" Return="asyncNoWait" />
     <InstallExecuteSequence>
@@ -19,6 +20,12 @@
     <Feature Id="Main">
       <Component Directory="INSTALLFOLDER" Guid="3E8A41D7-5C92-4B0F-A6D4-91F27C3B85EA">
         <File Id="MicmicExe" Source="$(Source)\micmic.exe" KeyPath="yes" />
+        <!-- Something to click: micmic in a terminal that stays open (`cmd /k`), so an
+             error can be read. The doubled quotes survive cmd's quote stripping. -->
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="micmic"
+                  Description="micmic: your voice, clearer on every call"
+                  Target="[System64Folder]cmd.exe" Arguments="/k &quot;&quot;[INSTALLFOLDER]micmic.exe&quot;&quot;"
+                  WorkingDirectory="INSTALLFOLDER" />
         <!-- VB-Audio's package as it is (donationware, www.vb-cable.com). -->
         <File Source="$(Source)\VBCABLE_Driver_Pack46.zip" />
         <File Source="$(Source)\README.md" />

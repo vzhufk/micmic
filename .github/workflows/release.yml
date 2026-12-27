@@ -76,13 +76,13 @@ jobs:
           cat > notes.md <<EOF
           | System | Download |
           |---|---|
-          | Windows | \`.msi\` (adds \`micmic\` to PATH; sets up [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, all participations welcome) |
+          | Windows | \`.msi\` (adds \`micmic\` to the Start menu and PATH; sets up [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, all participations welcome) |
           | macOS, Apple silicon and Intel | \`.dmg\`, then open \`micmic.pkg\` |
           | Debian, Ubuntu | \`.deb\` |
           | Portable | \`.zip\`, \`.tar.gz\` |
 
           Installers are not signed: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
-          Open a new terminal and type \`micmic\`. Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
+          Open \`micmic\` from the Windows Start menu, or type \`micmic\` in a new terminal. Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
           EOF
       - name: Draft release
         env:

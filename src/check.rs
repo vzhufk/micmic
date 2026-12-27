@@ -174,7 +174,7 @@ pub fn report(f: &Facts) -> Vec<Item> {
     });
 
     v.push(match &f.login {
-        Ok(Login::On) => item(Good, "Login item", "starts at login".into(), ""),
+        Ok(Login::On) => login_on(crate::autostart::caveat()),
         Ok(Login::Off) => item(
             Note,
             "Login item",
@@ -233,6 +233,20 @@ pub fn report(f: &Facts) -> Vec<Item> {
         )
     });
     v
+}
+
+/// The login item is in place; `caveat`: this desktop may not run it.
+fn login_on(caveat: Option<(String, String)>) -> Item {
+    let (level, detail, fix) = match caveat {
+        Some((why, fix)) => (Level::Note, why, fix),
+        None => (Level::Ok, "starts at login".into(), String::new()),
+    };
+    Item {
+        level,
+        what: "Login item",
+        detail,
+        fix,
+    }
 }
 
 pub fn passed(items: &[Item]) -> bool {
@@ -329,6 +343,14 @@ mod tests {
         assert_eq!(level(&f, "Login item"), Level::Note);
         assert_eq!(level(&f, "Sound gaps"), Level::Note);
         assert!(passed(&report(&f)));
+    }
+
+    #[test]
+    fn a_login_item_nothing_may_run_is_not_called_ok() {
+        let i = login_on(Some(("may not start".into(), "add a line".into())));
+        assert_eq!(i.level, Level::Note);
+        assert!(!i.detail.contains("starts at login") && i.line().contains("Fix: add a line"));
+        assert_eq!(login_on(None).level, Level::Ok);
     }
 
     #[test]

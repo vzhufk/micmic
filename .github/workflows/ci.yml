@@ -100,16 +100,24 @@ jobs:
           MICMIC_DIST=dist sh scripts/install.sh
           micmic --version
           micmic devices
+          MICMIC_DIST=dist MICMIC_USER=1 sh scripts/install.sh
+          "$HOME/.local/bin/micmic" --version
       - name: Install and run (Windows PowerShell)
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $env:MICMIC_DIST = 'dist'
           $env:MICMIC_SKIP_DRIVER = '1'
+          $env:MICMIC_NO_LAUNCH = '1'
           ./scripts/install.ps1
           $micmic = "$env:LOCALAPPDATA\Programs\micmic\micmic.exe"
           & $micmic --version
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'micmic.lnk'
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($s.TargetPath -notlike '*\cmd.exe' -or $s.Arguments -ne "/k `"`"$micmic`"`"") {
+            Write-Error "Start menu shortcut: $($s.TargetPath) $($s.Arguments)"; exit 1
+          }
           & $micmic devices
           exit $LASTEXITCODE
 

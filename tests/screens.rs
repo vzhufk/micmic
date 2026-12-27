@@ -12,14 +12,14 @@ use support::*;
 fn first_run_setup_ends_with_micmic_running() {
     let s = Sandbox::new("wizard");
     let mut t = Term::start(&s, &[]);
-    t.expect("setup 2/4: Your mic");
+    t.expect("Step 2 of 4: Your mic");
     t.expect("Automatic (recommended)");
-    t.expect("dBFS");
+    t.expect("good");
     t.send(DOWN);
     t.send(ENTER);
-    t.expect("setup 3/4");
+    t.expect("3 of 4");
     t.send("s");
-    t.expect("setup 4/4");
+    t.expect("4 of 4");
     t.send(ENTER);
     t.expect("Done, pick \"BlackHole Sim\"");
     t.send(ENTER);
@@ -40,23 +40,26 @@ fn setup_waits_for_a_driver_and_can_be_left_and_run_again() {
     let s = Sandbox::new("nodriver");
     s.devices(&[("in", MIC_A), ("out", PHONES)]);
     let mut t = Term::start(&s, &[]);
-    t.expect("setup 1/4");
-    t.expect("None is installed");
+    t.expect("1 of 4");
+    t.expect("No virtual microphone is installed");
     t.send(ENTER);
     t.expect("Still not there.");
     s.devices(ALL);
     t.send(ENTER);
-    t.expect("setup 2/4");
+    t.expect("2 of 4");
     t.send(ESC);
-    t.expect("Setup left. w runs it again.");
+    t.expect("Setup left.");
     assert!(!s.dir().join("config.json").exists(), "leaving saves nothing");
+    // No letters: the tune step is skipped and login refused with arrows and Enter.
     t.send("w");
-    t.expect("setup 2/4");
+    t.expect("2 of 4");
     t.send(ENTER);
-    t.expect("setup 3/4");
-    t.send("s");
-    t.expect("setup 4/4");
-    t.send("n");
+    t.expect("3 of 4");
+    t.send(DOWN);
+    t.send(ENTER);
+    t.expect("4 of 4");
+    t.send(RIGHT);
+    t.send(ENTER);
     t.expect("It does not start at login");
     t.send(ENTER);
     t.expect("does not start at login");
@@ -71,14 +74,16 @@ fn setup_says_not_done_when_callers_would_hear_nothing() {
     s.hears(MIC_A, &[0.0; 480]);
     s.hears(MIC_B, &[0.0; 480]);
     let mut t = Term::start(&s, &[]);
-    t.expect("setup 2/4");
+    t.expect("2 of 4");
     t.send(ENTER);
-    t.expect("setup 3/4");
+    t.expect("3 of 4");
     t.send("s");
-    t.expect("setup 4/4");
+    t.expect("4 of 4");
     t.send("n");
     t.expect("Not done yet.");
     t.expect("only silence");
+    // "Try again" is highlighted; the other button leaves.
+    t.send(RIGHT);
     t.send(ENTER);
     t.expect("Setup not finished");
     t.send("q");
@@ -91,7 +96,7 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     s.ok(&["set", "hpf_hz=80"]);
     let mut t = Term::start(&s, &[]);
     t.expect("Not running");
-    t.expect("> Profile");
+    t.expect("› Profile");
 
     // Help and check boxes.
     t.send("?");
@@ -136,7 +141,7 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     t.send("\x1b[C");
     t.send("i");
     t.send(ESC);
-    t.expect("s saves what you picked");
+    t.expect("Save & run saves what you picked");
 
     // Save and run.
     t.send("s");
@@ -159,9 +164,10 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     s.ok(&["profile", "use", "deep-voice-tamer"]);
     t.expect("Deep-voice tamer");
 
-    // Start at login, and stop.
+    // Start at login, and stop. (Up from the top goes to the buttons, then the rows.)
     t.send(UP);
-    t.expect("> At login");
+    t.send(UP);
+    t.expect("› At login");
     t.send(ENTER);
     t.expect("Start at login: on, and it runs now.");
     t.send(ENTER);
@@ -170,7 +176,19 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     t.expect("Stopped: callers get nothing");
     t.expect("Not running");
 
-    // Unsaved changes are asked about.
+    // The buttons do it without letters: mute and unmute.
+    t.send(DOWN);
+    t.send(RIGHT);
+    t.send(RIGHT);
+    t.send(RIGHT);
+    t.send(ENTER);
+    t.expect("Muted: callers hear silence");
+    assert_eq!(s.config()["muted"], true);
+    t.send(ENTER);
+    t.expect("Unmuted");
+    assert_eq!(s.config()["muted"], false);
+
+    // Unsaved changes are asked about. (Down from the buttons is Profile.)
     t.send(DOWN);
     t.send(ENTER);
     t.send(DOWN);
@@ -178,9 +196,11 @@ fn the_home_screen_changes_saves_listens_and_stops() {
     t.send("q");
     t.expect("Save first?");
     t.send(ESC);
+    // Discard with arrows and Enter.
     t.send("q");
     t.expect("Save first?");
-    t.send("d");
+    t.send(RIGHT);
+    t.send(ENTER);
     let out = t.ends_restored();
     assert!(out.contains("micmic is not running"));
     assert_eq!(s.config()["profile"], "builtin:deep-voice-tamer");
@@ -191,7 +211,7 @@ fn tune_from_the_home_screen_comes_back() {
     let s = Sandbox::new("hometune");
     s.ok(&["set", "hpf_hz=80"]);
     let mut t = Term::start(&s, &[]);
-    t.expect("> Profile");
+    t.expect("› Profile");
     t.send("t");
     t.expect("Level check");
     t.send("q");

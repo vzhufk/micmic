@@ -9,11 +9,11 @@ use crate::autostart::{self, Login};
 use crate::check;
 use crate::devices::{self, is_cable};
 use crate::engine::{self, Control, Res};
-use crate::home::{self, Line, Style, bold, plain, wrap};
+use crate::home::{self, Line, Style, bold, plain, selected, wrap};
 use crate::keys::{self, Key};
 use crate::service::{self, Status};
 use crate::store::Store;
-use crate::ui::{self, Panel};
+use crate::ui::{self, Button, Page, Part, Signal, Tone, button};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,22 +25,62 @@ pub enum Step {
 }
 
 impl Step {
+    const ALL: [(Step, &str); 4] = [
+        (Step::Driver, "Virtual mic"),
+        (Step::Mic, "Your mic"),
+        (Step::Tune, "Your voice"),
+        (Step::Login, "Start at login"),
+    ];
+
+    fn index(self) -> usize {
+        Self::ALL.iter().position(|s| s.0 == self).unwrap_or(0)
+    }
+
     fn title(self) -> String {
-        let (n, name) = match self {
-            Step::Driver => (1, "Virtual mic"),
-            Step::Mic => (2, "Your mic"),
-            Step::Tune => (3, "Tune your voice"),
-            Step::Login => (4, "Start at login"),
-        };
-        format!("micmic setup {n}/4: {name}")
+        format!("Step {} of 4: {}", self.index() + 1, Self::ALL[self.index()].1)
+    }
+
+    /// Where this step is among the four: done, here, to come.
+    fn track(self, w: usize) -> Vec<Line> {
+        let parts: Vec<String> = Self::ALL
+            .iter()
+            .enumerate()
+            .map(|(i, (_, name))| {
+                let mark = match i.cmp(&self.index()) {
+                    std::cmp::Ordering::Less => "✓",
+                    std::cmp::Ordering::Equal => "●",
+                    std::cmp::Ordering::Greater => "○",
+                };
+                // Narrow windows keep the marks and this step's name.
+                if w >= 64 || i == self.index() {
+                    format!("{mark} {name}")
+                } else {
+                    mark.to_string()
+                }
+            })
+            .collect();
+        vec![Line {
+            style: Style::Dim,
+            text: parts.join(" ─ "),
+        }]
     }
 
     fn keys(self) -> &'static str {
         match self {
-            Step::Driver => "Enter check again  Esc leave setup",
+            Step::Driver => "←/→ choose  Enter press  Esc leave setup",
             Step::Mic => "↑/↓ choose  Enter next  Esc leave setup",
-            Step::Tune => "Enter tune now  s skip  Esc leave setup",
-            Step::Login => "Enter/y yes  n no  Esc leave setup",
+            Step::Tune => "←/→ choose  Enter press  s skip  Esc leave setup",
+            Step::Login => "←/→ choose  Enter press  y yes  n no  Esc leave setup",
+        }
+    }
+
+    /// The step's buttons, the recommended one first.
+    fn buttons(self) -> Vec<Button> {
+        match self {
+            Step::Driver => vec![button("Check again", None), button("Leave setup", None)],
+            Step::Mic => Vec::new(),
+            Step::Tune => vec![button("Tune now", None), button("Skip for now", Some('s'))],
+            Step::Login => vec![button("Yes, start at login", Some('y')), button("No", Some('n'))],
         }
     }
 }
@@ -62,21 +102,27 @@ pub enum Press {
     Finish(bool),
 }
 
-/// `cur`, `len`: the highlight and length of the mic list ("Automatic" first).
+/// `cur`, `len`: the highlight and length of the mic list ("Automatic" first), or of
+/// the step's buttons.
 pub fn press(step: Step, k: Key, cur: usize, len: usize) -> Press {
     if matches!(k, Key::Quit | Key::Char('q')) {
         return Press::Leave;
     }
+    let chosen = matches!(k, Key::Enter | Key::Space);
     match (step, k) {
-        (Step::Driver, Key::Enter | Key::Space) => Press::Recheck,
-        (Step::Mic, Key::Up | Key::Left) => Press::Move(crate::cli::ring(Some(cur), len, -1)),
-        (Step::Mic, Key::Down | Key::Right) => Press::Move(crate::cli::ring(Some(cur), len, 1)),
-        (Step::Mic, Key::Enter | Key::Space) => Press::Take(cur),
-        (Step::Tune, Key::Enter | Key::Char('y')) => Press::Tune,
+        (_, Key::Up | Key::Left) => Press::Move(crate::cli::ring(Some(cur), len, -1)),
+        (_, Key::Down | Key::Right) => Press::Move(crate::cli::ring(Some(cur), len, 1)),
+        (Step::Driver, _) if chosen && cur == 0 => Press::Recheck,
+        (Step::Driver, _) if chosen => Press::Leave,
+        (Step::Mic, _) if chosen => Press::Take(cur),
+        (Step::Tune, Key::Char('y')) => Press::Tune,
         (Step::Tune, Key::Char('s' | 'n')) => Press::SkipTune,
-        // Yes is the default.
-        (Step::Login, Key::Enter | Key::Char('y')) => Press::Finish(true),
+        (Step::Tune, _) if chosen && cur == 0 => Press::Tune,
+        (Step::Tune, _) if chosen => Press::SkipTune,
+        // Yes is highlighted first, so Enter alone says yes.
+        (Step::Login, Key::Char('y')) => Press::Finish(true),
         (Step::Login, Key::Char('n')) => Press::Finish(false),
+        (Step::Login, _) if chosen => Press::Finish(cur == 0),
         _ => Press::Stay,
     }
 }
@@ -126,36 +172,98 @@ fn width() -> usize {
     ui::inner(home::term_size().0)
 }
 
-fn show(title: String, lines: Vec<Line>, keys: &'static str) {
-    let p = Panel {
-        title,
-        body: lines,
-        keys,
-    };
-    home::draw_with(|f| ui::panel(f, &p));
+/// A step's page: where we are, what it says, its buttons.
+pub fn step_page(step: Step, lines: Vec<Line>, cur: usize, w: usize) -> Page {
+    let mut all = step.track(w);
+    all.push(plain(""));
+    all.extend(lines);
+    Page {
+        right: "setup".into(),
+        title: step.title(),
+        body: all.into_iter().map(Part::Text).collect(),
+        buttons: step.buttons(),
+        cur,
+        keys: step.keys(),
+        ..Default::default()
+    }
+}
+
+/// The first step while there is no virtual mic.
+pub fn driver_page(again: bool, cur: usize, w: usize) -> Page {
+    let mut v: Vec<Line> = body(
+        "No virtual microphone is installed yet. Call apps need one to pick, so micmic has \
+         somewhere to send your voice. Fix:",
+        Style::Plain,
+        w,
+    )
+    .collect();
+    v.push(plain(""));
+    v.extend(body(check::driver_fix(), Style::Bold, w));
+    if again {
+        v.push(plain(""));
+        v.extend(body("Still not there.", Style::Warn, w));
+    }
+    let mut p = step_page(Step::Driver, v, cur, w);
+    p.body.push(Part::Text(plain("")));
+    p.body.push(Part::Path(Signal {
+        mic: "your mic".into(),
+        voice: "cleans it".into(),
+        call: "virtual mic".into(),
+        flowing: false,
+    }));
+    p
+}
+
+pub fn tune_page(cur: usize, w: usize) -> Page {
+    let mut v: Vec<Line> = body(
+        "Make your voice sound its best? micmic records a few short lines, measures your voice and \
+         suggests settings. It takes a few minutes and needs a quiet room.",
+        Style::Plain,
+        w,
+    )
+    .collect();
+    v.push(plain(""));
+    v.extend(body(
+        "Recommended. Not now? Skip it: Tune my voice is on the home screen.",
+        Style::Dim,
+        w,
+    ));
+    step_page(Step::Tune, v, cur, w)
+}
+
+pub fn login_page(cur: usize, w: usize) -> Page {
+    let v = body(
+        "Start micmic by itself every time you log in? Then you set it up once and forget it.",
+        Style::Plain,
+        w,
+    )
+    .collect();
+    step_page(Step::Login, v, cur, w)
 }
 
 /// The lines of the mic step. `levels`: one per mic of `mics`, dBFS.
 pub fn mic_lines(mics: &[String], levels: &[f32], cur: usize, note: &str, w: usize) -> Vec<Line> {
-    let mut v: Vec<Line> = body("Talk as you do on calls; the bars move.", Style::Plain, w).collect();
+    let mut v: Vec<Line> = body(
+        "Talk as you do on calls. Pick the mic whose bar moves with you.",
+        Style::Plain,
+        w,
+    )
+    .collect();
     v.push(plain(""));
     let item = |i: usize, text: String| {
-        let text = format!("{} {text}", if i == cur { ">" } else { " " });
-        if i == cur {
-            Line {
-                style: Style::Selected,
-                text: format!("{text:<w$}"),
-            }
-        } else {
-            plain(text)
-        }
+        let text = format!("{} {text}", if i == cur { "›" } else { " " });
+        if i == cur { selected(text) } else { plain(text) }
     };
     v.push(item(0, "Automatic (recommended)".into()));
-    let name_w = w.saturating_sub(24).clamp(12, 34);
+    // The mark, the name, the bar and its word.
+    let name_w = w.saturating_sub(22).clamp(10, 30);
+    let bar_w = w.saturating_sub(name_w + 12).clamp(4, 20);
     for (i, m) in mics.iter().enumerate() {
-        let name: String = m.chars().take(name_w).collect();
+        let name = ui::cut(m, name_w);
         let level = levels.get(i).copied().unwrap_or(f32::NEG_INFINITY);
-        v.push(item(i + 1, format!("{name:<name_w$} {}", home::level(level))));
+        let (full, empty) = ui::bar(level, bar_w);
+        let word = ui::verdict(level).0;
+        v.push(item(i + 1, format!("{name:<name_w$} {full}{empty} {word}")));
     }
     v.push(plain(""));
     v.extend(body(note, Style::Dim, w));
@@ -168,7 +276,7 @@ pub fn done_lines(r: &Result<String, String>, login: bool, w: usize) -> Vec<Line
         Ok(mic) => {
             let mut v: Vec<Line> = body(
                 &format!("Done, pick \"{mic}\" as the microphone in your call app."),
-                Style::Bold,
+                Style::Good,
                 w,
             )
             .collect();
@@ -184,6 +292,12 @@ pub fn done_lines(r: &Result<String, String>, login: bool, w: usize) -> Vec<Line
             ));
             v.extend(body(
                 "Turn off noise suppression and automatic volume in the call app: micmic does both.",
+                Style::Plain,
+                w,
+            ));
+            v.push(plain(""));
+            v.extend(body(
+                "To check on it any time, open a terminal and type micmic.",
                 Style::Dim,
                 w,
             ));
@@ -203,6 +317,33 @@ pub fn done_lines(r: &Result<String, String>, login: bool, w: usize) -> Vec<Line
 pub enum End {
     Done(String),
     Left,
+}
+
+/// The last screen: what `verify` found, and where to go from here.
+pub fn done_page(r: &Result<String, String>, login: bool, cur: usize, w: usize) -> Page {
+    let (tone, title) = match r {
+        Ok(_) => (Tone::Good, "All set"),
+        Err(_) => (Tone::Bad, "Setup not finished"),
+    };
+    let open = button("Open micmic", None);
+    let (buttons, keys) = if r.is_ok() {
+        (vec![open], "Enter go to micmic")
+    } else {
+        (
+            vec![button("Try again", Some('r')), open],
+            "←/→ choose  Enter press  Esc go to micmic",
+        )
+    };
+    Page {
+        right: "setup".into(),
+        title: title.into(),
+        tone: Some(tone),
+        body: done_lines(r, login, w).into_iter().map(Part::Text).collect(),
+        buttons,
+        cur,
+        keys,
+        ..Default::default()
+    }
 }
 
 /// Wait for a key on a still screen; `None` to redraw.
@@ -225,20 +366,12 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<End> {
     if !mic(host, &mut c)? {
         return Ok(End::Left);
     }
+    let mut cur = 0;
     loop {
-        let w = width();
-        let mut v: Vec<Line> = body(
-            "micmic can record you once (a few minutes), measure your voice and propose the best \
-             settings. You can also do it later with t.",
-            Style::Plain,
-            w,
-        )
-        .collect();
-        v.push(plain(""));
-        v.extend(body("Recommended.", Style::Dim, w));
-        show(Step::Tune.title(), v, Step::Tune.keys());
+        home::show_page(&tune_page(cur, width()));
         let Some(k) = key()? else { continue };
-        match press(Step::Tune, k, 0, 0) {
+        match press(Step::Tune, k, cur, 2) {
+            Press::Move(to) => cur = to,
             Press::Tune => {
                 tune(host, store, &mut c)?;
                 break;
@@ -248,18 +381,12 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<End> {
             _ => {}
         }
     }
+    let mut cur = 0;
     let login = loop {
-        let w = width();
-        let v: Vec<Line> = body(
-            "Run micmic in the background every time you log in? Then this is set up once and \
-             for all. (Yes is the default.)",
-            Style::Plain,
-            w,
-        )
-        .collect();
-        show(Step::Login.title(), v, Step::Login.keys());
+        home::show_page(&login_page(cur, width()));
         let Some(k) = key()? else { continue };
-        match press(Step::Login, k, 0, 0) {
+        match press(Step::Login, k, cur, 2) {
+            Press::Move(to) => cur = to,
             Press::Finish(login) => break login,
             Press::Leave => return Ok(End::Left),
             _ => {}
@@ -278,24 +405,12 @@ fn driver(host: &cpal::Host) -> Res<bool> {
         check::driver_ok(&outs, pactl || check::pactl_works())
     };
     let mut ok = look();
-    let mut again = false;
+    let (mut again, mut cur) = (false, 0);
     while !ok {
-        let w = width();
-        let mut v: Vec<Line> = body(
-            "Call apps need a virtual microphone to pick. None is installed. Fix:",
-            Style::Plain,
-            w,
-        )
-        .collect();
-        v.push(plain(""));
-        v.extend(body(check::driver_fix(), Style::Bold, w));
-        if again {
-            v.push(plain(""));
-            v.extend(body("Still not there.", Style::Dim, w));
-        }
-        show(Step::Driver.title(), v, Step::Driver.keys());
+        home::show_page(&driver_page(again, cur, width()));
         let Some(k) = key()? else { continue };
-        match press(Step::Driver, k, 0, 0) {
+        match press(Step::Driver, k, cur, 2) {
+            Press::Move(to) => cur = to,
             Press::Recheck => {
                 ok = look();
                 again = true;
@@ -343,8 +458,9 @@ fn mic(host: &cpal::Host, c: &mut Control) -> Res<bool> {
             _ => false,
         };
         let draw = |levels: &[f32], cur: usize, note: &str| {
-            let v = mic_lines(&names, levels, cur, note, width());
-            show(Step::Mic.title(), v, Step::Mic.keys());
+            let w = width();
+            let v = mic_lines(&names, levels, cur, note, w);
+            home::show_page(&step_page(Step::Mic, v, 0, w));
         };
         let recorded = if devs.is_empty() {
             Err("No mic is connected. Plug one in.".into())
@@ -418,28 +534,28 @@ fn tune(host: &cpal::Host, store: &Store, c: &mut Control) -> Res<()> {
 fn finish(store: &Store, c: &Control, login: bool) -> Res<End> {
     loop {
         let w = width();
-        show(
-            Step::Login.title(),
-            body(
-                "Saving, starting micmic and checking that it works…",
-                Style::Plain,
-                w,
-            )
-            .collect(),
-            "",
-        );
+        let saving = body(
+            "Saving, starting micmic and checking that it works…",
+            Style::Plain,
+            w,
+        )
+        .collect();
+        let mut p = step_page(Step::Login, saving, 0, w);
+        p.buttons.clear();
+        p.keys = "";
+        home::show_page(&p);
         let r = start(store, c, login);
+        // "Try again" first when it failed.
+        let mut cur = 0;
         loop {
-            let w = width();
-            let keys = if r.is_ok() {
-                "Enter go to micmic"
-            } else {
-                "r try again  Enter go to micmic"
-            };
-            show("micmic setup".into(), done_lines(&r, login, w), keys);
-            match key()? {
-                Some(Key::Char('r')) if r.is_err() => break,
-                Some(Key::Enter | Key::Quit | Key::Char('q')) => {
+            home::show_page(&done_page(&r, login, cur, width()));
+            let Some(k) = key()? else { continue };
+            let again = r.is_err() && matches!(k, Key::Enter | Key::Space) && cur == 0;
+            match k {
+                _ if again => break,
+                Key::Char('r') if r.is_err() => break,
+                Key::Left | Key::Up | Key::Right | Key::Down if r.is_err() => cur = 1 - cur,
+                Key::Enter | Key::Space | Key::Quit | Key::Char('q') => {
                     return Ok(match &r {
                         Ok(mic) => End::Done(format!(
                             "Done, pick \"{mic}\" as the microphone in your call app."
@@ -500,13 +616,18 @@ mod tests {
         assert_eq!(press(Step::Mic, Key::Down, 0, 3), Press::Move(1));
         assert_eq!(press(Step::Mic, Key::Up, 0, 3), Press::Move(2));
         assert_eq!(press(Step::Mic, Key::Enter, 2, 3), Press::Take(2));
-        assert_eq!(press(Step::Tune, Key::Enter, 0, 0), Press::Tune);
-        assert_eq!(press(Step::Tune, Key::Char('s'), 0, 0), Press::SkipTune);
+        assert_eq!(press(Step::Driver, Key::Enter, 1, 2), Press::Leave);
+        assert_eq!(press(Step::Tune, Key::Enter, 0, 2), Press::Tune);
+        assert_eq!(press(Step::Tune, Key::Char('s'), 0, 2), Press::SkipTune);
+        // Without letters: move to the second button and press it.
+        assert_eq!(press(Step::Tune, Key::Right, 0, 2), Press::Move(1));
+        assert_eq!(press(Step::Tune, Key::Enter, 1, 2), Press::SkipTune);
         assert_eq!(
-            press(Step::Login, Key::Enter, 0, 0),
+            press(Step::Login, Key::Enter, 0, 2),
             Press::Finish(true),
             "yes is the default"
         );
+        assert_eq!(press(Step::Login, Key::Enter, 1, 2), Press::Finish(false));
         assert_eq!(press(Step::Login, Key::Char('n'), 0, 0), Press::Finish(false));
         assert_eq!(press(Step::Login, Key::Char('x'), 0, 0), Press::Stay);
         for s in [Step::Driver, Step::Mic, Step::Tune, Step::Login] {
@@ -556,24 +677,38 @@ mod tests {
     #[test]
     fn screens_at_80_by_24_and_narrow() {
         let mics = vec!["USB Mic".to_string(), "Built-in Microphone".to_string()];
-        for (w, h) in [(80u16, 24u16), (40, 24)] {
-            let p = Panel {
-                title: Step::Mic.title(),
-                body: mic_lines(&mics, &[-23.0, -48.0], 0, "note", ui::inner(w as usize)),
-                keys: Step::Mic.keys(),
-            };
-            let s = snapshot(w, h, |f| ui::panel(f, &p));
+        for (w, h) in [(80u16, 24u16), (50, 20), (40, 24)] {
+            let inner = ui::inner(w as usize);
+            let v = mic_lines(&mics, &[-23.0, -48.0], 0, "note", inner);
+            let p = step_page(Step::Mic, v, 0, inner);
+            let s = snapshot(w, h, |f| ui::page(f, &p));
             println!("{s}");
-            for want in ["2/4", "> Automatic", "USB Mic", "-23 dBFS", "Esc leave setup"] {
-                assert!(s.contains(want), "{want}\n{s}");
+            for want in [
+                "2 of 4",
+                "› Automatic",
+                "USB Mic",
+                "good",
+                "quiet",
+                "Esc leave setup",
+            ] {
+                assert!(s.contains(want), "{w}x{h}: {want}\n{s}");
             }
-            let p = Panel {
-                title: "micmic setup".into(),
-                body: done_lines(&Ok("MicMic".into()), true, ui::inner(w as usize)),
-                keys: "Enter go to micmic",
-            };
-            let s = snapshot(w, h, |f| ui::panel(f, &p));
-            println!("{s}");
+            for (p, want) in [
+                (tune_page(1, inner), "› Skip for now"),
+                (login_page(0, inner), "› Yes, start at login"),
+                (driver_page(true, 0, inner), "Still not there."),
+                (done_page(&Ok("MicMic".into()), true, 0, inner), "› Open micmic"),
+                (
+                    done_page(&Err("micmic is not running.".into()), true, 0, inner),
+                    "› Try again",
+                ),
+            ] {
+                let s = snapshot(w, h, |f| ui::page(f, &p));
+                println!("{s}");
+                assert!(s.contains(want), "{w}x{h}: {want}\n{s}");
+            }
+            let p = done_page(&Ok("MicMic".into()), true, 0, inner);
+            let s = snapshot(w, h, |f| ui::page(f, &p));
             assert!(s.contains("Done, pick \"MicMic\""), "{s}");
         }
         let failed = done_lines(&Err("micmic is not running.".into()), true, 40);

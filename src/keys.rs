@@ -108,6 +108,66 @@ pub fn wait_for(d: Duration) -> std::io::Result<Option<Key>> {
     }
 }
 
+/// What a key means on a line of choices: the new highlight, or the choice made.
+/// Enter and Space take the highlighted one; anything else passes as typed.
+pub fn pick_choice(options: &[(Key, &str)], cur: usize, k: Key) -> Result<Key, usize> {
+    let n = options.len().max(1);
+    match k {
+        Key::Left | Key::Up => Err((cur + n - 1) % n),
+        Key::Right | Key::Down => Err((cur + 1) % n),
+        Key::Enter | Key::Space => Ok(options.get(cur).map_or(k, |o| o.0)),
+        k => Ok(k),
+    }
+}
+
+/// The choices on as many lines as `w` needs, the highlighted one marked.
+fn choice_lines(options: &[(Key, &str)], cur: usize, w: usize) -> Vec<String> {
+    let mut lines = vec![String::from(" ")];
+    let mut used = 1;
+    for (i, (_, label)) in options.iter().enumerate() {
+        let n = label.chars().count() + 3;
+        if used + n > w && used > 1 {
+            lines.push(String::from(" "));
+            used = 1;
+        }
+        used += n;
+        let line = lines.last_mut().unwrap();
+        if i == cur {
+            line.push_str(&format!(" >\x1b[7m{label}\x1b[0m "));
+        } else {
+            line.push_str(&format!("  {label} "));
+        }
+    }
+    lines
+}
+
+/// Show choices, the first highlighted: arrows move and Enter or Space takes it,
+/// or a letter is typed, so no layout or keyboard is locked out. Esc is `Quit`.
+pub fn choose(options: &[(Key, &str)]) -> std::io::Result<Key> {
+    use std::io::Write;
+    let _raw = Raw::on()?;
+    let w = crate::home::term_size().0.saturating_sub(1);
+    let mut cur = 0;
+    let mut drawn = 0;
+    loop {
+        let lines = choice_lines(options, cur, w);
+        let mut out = std::io::stdout().lock();
+        if drawn > 0 {
+            write!(out, "\x1b[{drawn}A")?;
+        }
+        for l in &lines {
+            write!(out, "\r\x1b[2K{l}\r\n")?;
+        }
+        out.flush()?;
+        drop(out);
+        drawn = lines.len();
+        match pick_choice(options, cur, wait_raw()?) {
+            Ok(k) => return Ok(k),
+            Err(to) => cur = to,
+        }
+    }
+}
+
 /// Print a message on its own lines, over the live meter line. Works in raw mode
 /// too, where a bare newline does not return the cursor. While a panel owns the
 /// screen (`home::Panel`), the message goes to its message line instead.
@@ -119,4 +179,27 @@ pub fn say(msg: &str) {
     let mut out = std::io::stdout().lock();
     let _ = write!(out, "\r\x1b[2K{}\r\n", msg.replace('\n', "\r\n"));
     let _ = out.flush();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn choices_work_with_arrows_alone_and_with_letters() {
+        let o = [
+            (Key::Char('l'), "l listen"),
+            (Key::Char('a'), "a apply"),
+            (Key::Char('q'), "q quit"),
+        ];
+        assert_eq!(pick_choice(&o, 0, Key::Right), Err(1));
+        assert_eq!(pick_choice(&o, 0, Key::Left), Err(2));
+        assert_eq!(pick_choice(&o, 1, Key::Enter), Ok(Key::Char('a')));
+        assert_eq!(pick_choice(&o, 2, Key::Space), Ok(Key::Char('q')));
+        assert_eq!(pick_choice(&o, 0, Key::Char('a')), Ok(Key::Char('a')));
+        assert_eq!(pick_choice(&o, 0, Key::Quit), Ok(Key::Quit));
+        let lines = choice_lines(&o, 1, 24);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].contains(">\x1b[7ma apply"), "{lines:?}");
+    }
 }

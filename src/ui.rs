@@ -1,13 +1,19 @@
-//! Drawing with ratatui. Screens are plain data (`HomeView`, `Panel`, `Line` lists)
-//! turned into widgets here, so tests render them into a `TestBackend`. The terminal
-//! itself (alternate screen, raw mode, restore) is `home`'s.
+//! Drawing with ratatui. Screens are plain data (`HomeView`, `Page`) turned into
+//! widgets here, so tests render them into a `TestBackend`. The terminal itself
+//! (alternate screen, raw mode, restore) is `home`'s.
+//!
+//! Two shapes: the home screen, and a `Page` (header, one card, buttons, message,
+//! keys) for everything else. Colour is the terminal's own named colours, never a
+//! background, so light and dark themes both work; it only repeats what a word or a
+//! mark already says, and `NO_COLOR` drops it (`no_colour`).
 
 use crate::home::{Line, Style, hints, wrap};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style as Look};
-use ratatui::text::{Line as Row, Text};
-use ratatui::widgets::{Block, Clear, Paragraph};
+use ratatui::text::{Line as Row, Span, Text};
+use ratatui::widgets::{Block, BorderType, Clear, Padding, Paragraph};
 
 /// How well things are, for the colour of a line.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -17,6 +23,21 @@ pub enum Tone {
     Bad,
 }
 
+const BRAND: &str = "((•)) micmic";
+const TAGLINE: &str = "your voice, clearer on every call";
+/// The colour of the brand and of the highlight mark.
+const ACCENT: Color = Color::Cyan;
+/// A meter spans this many dB below full scale.
+const RANGE_DB: f32 = 60.0;
+
+fn colour(t: Tone) -> Color {
+    match t {
+        Tone::Good => Color::Green,
+        Tone::Warn => Color::Yellow,
+        Tone::Bad => Color::Red,
+    }
+}
+
 fn look(s: Style) -> Look {
     let l = Look::new();
     match s {
@@ -24,178 +45,607 @@ fn look(s: Style) -> Look {
         Style::Bold => l.add_modifier(Modifier::BOLD),
         Style::Dim => l.add_modifier(Modifier::DIM),
         Style::Selected => l.add_modifier(Modifier::REVERSED),
+        Style::Good => l.fg(colour(Tone::Good)),
+        Style::Warn => l.fg(colour(Tone::Warn)).add_modifier(Modifier::BOLD),
+        Style::Bad => l.fg(colour(Tone::Bad)).add_modifier(Modifier::BOLD),
     }
 }
 
-fn row(l: &Line) -> Row<'_> {
-    Row::styled(l.text.as_str(), look(l.style))
+fn row(l: &Line) -> Row<'static> {
+    Row::styled(l.text.clone(), look(l.style))
 }
 
-fn text(lines: &[Line]) -> Paragraph<'_> {
-    Paragraph::new(Text::from(lines.iter().map(row).collect::<Vec<_>>()))
+fn text(rows: Vec<Row<'static>>) -> Paragraph<'static> {
+    Paragraph::new(Text::from(rows))
 }
 
-/// A plain screen: the lines from the top, each cut at the edge.
-pub fn lines(f: &mut Frame, v: &[Line]) {
-    f.render_widget(text(v), f.area());
+/// Take every colour out of a drawn screen (bold, dim and reverse stay).
+pub fn no_colour(b: &mut Buffer) {
+    for c in &mut b.content {
+        c.fg = Color::Reset;
+        c.bg = Color::Reset;
+    }
 }
 
-/// The text width inside a box of this screen width (borders and one space each side).
+/// The text width inside a card on a screen this wide (borders and one space each side).
 pub fn inner(w: usize) -> usize {
     w.saturating_sub(4).max(10)
 }
 
-fn boxed(f: &mut Frame, area: Rect, title: &str, v: &[Line]) {
-    let block = Block::bordered()
-        .title(format!(" {title} "))
-        .padding(ratatui::widgets::Padding::horizontal(1));
+fn chars(s: &str) -> usize {
+    s.chars().count()
+}
+
+/// `s` cut to `w` columns, ending in an ellipsis when something was cut.
+pub fn cut(s: &str, w: usize) -> String {
+    if chars(s) <= w {
+        return s.to_string();
+    }
+    s.chars()
+        .take(w.saturating_sub(1))
+        .chain(std::iter::once('…'))
+        .collect()
+}
+
+/// What a level means, in words.
+pub fn verdict(db: f32) -> (&'static str, Tone) {
+    if !db.is_finite() || db <= -99.0 {
+        ("no sound", Tone::Bad)
+    } else if db < -55.0 {
+        ("silent", Tone::Warn)
+    } else if db < -42.0 {
+        ("quiet", Tone::Warn)
+    } else if db < -6.0 {
+        ("good", Tone::Good)
+    } else {
+        ("too loud", Tone::Bad)
+    }
+}
+
+/// A level as a bar of `width` cells: empty at -60 dBFS, full at 0.
+pub fn bar(db: f32, width: usize) -> (String, String) {
+    let frac = if db.is_finite() {
+        ((db + RANGE_DB) / RANGE_DB).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let full = (frac * width as f32).round() as usize;
+    ("█".repeat(full), "░".repeat(width - full))
+}
+
+/// `label  ████░░░░  good  -23 dB`, fitted to `w` columns.
+pub fn meter(label: &str, db: f32, w: usize) -> Row<'static> {
+    let (word, tone) = verdict(db);
+    let number = if db.is_finite() && db > -99.0 {
+        format!("{db:>4.0} dB")
+    } else {
+        "     ".into()
+    };
+    // label, two gaps, the word (8) and the number (7).
+    let width = w.saturating_sub(chars(label) + 20).clamp(6, 32);
+    let (full, empty) = bar(db, width);
+    Row::from(vec![
+        Span::raw(format!("{label}  ")),
+        Span::styled(full, Look::new().fg(colour(tone))),
+        Span::styled(empty, look(Style::Dim)),
+        Span::styled(format!("  {word:<8}"), Look::new().add_modifier(Modifier::BOLD)),
+        Span::styled(format!(" {number}"), look(Style::Dim)),
+    ])
+}
+
+/// Where the voice goes: your mic, through micmic, to the call app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Signal {
+    pub mic: String,
+    /// What micmic does to it (the profile).
+    pub voice: String,
+    /// The microphone the call app picks.
+    pub call: String,
+    /// Sound is getting through.
+    pub flowing: bool,
+}
+
+/// The picture of the path: three boxes side by side, else one line, else one
+/// below the other.
+pub fn path(s: &Signal, w: usize, boxes: bool) -> Vec<Row<'static>> {
+    let titles = ["you", "micmic", "call app"];
+    let names = [s.mic.as_str(), s.voice.as_str(), s.call.as_str()];
+    let dim = look(Style::Dim);
+    let arrow = if s.flowing { " ──> " } else { " ─x─ " };
+    let arrow_look = Look::new().fg(if s.flowing {
+        colour(Tone::Good)
+    } else {
+        colour(Tone::Bad)
+    });
+    if boxes && w >= 60 {
+        // Each box as wide as its name asks, the widest giving way first.
+        let mut wide: Vec<usize> = (0..3)
+            .map(|i| chars(names[i]).max(chars(titles[i]) + 1) + 4)
+            .collect();
+        while wide.iter().sum::<usize>() + 2 * chars(arrow) > w {
+            let i = (0..3).max_by_key(|i| wide[*i]).unwrap_or(0);
+            wide[i] -= 1;
+        }
+        let gap = " ".repeat(chars(arrow));
+        let mut rows = [Vec::new(), Vec::new(), Vec::new()];
+        for (i, &b) in wide.iter().enumerate() {
+            if i > 0 {
+                rows[0].push(Span::raw(gap.clone()));
+                rows[1].push(Span::styled(arrow, arrow_look));
+                rows[2].push(Span::raw(gap.clone()));
+            }
+            let title = format!("╭ {} ", titles[i]);
+            rows[0].push(Span::styled(
+                format!("{title}{}╮", "─".repeat(b.saturating_sub(chars(&title) + 1))),
+                dim,
+            ));
+            rows[1].push(Span::styled("│ ", dim));
+            rows[1].push(Span::styled(
+                format!("{:<n$}", cut(names[i], b - 4), n = b - 4),
+                look(Style::Bold),
+            ));
+            rows[1].push(Span::styled(" │", dim));
+            rows[2].push(Span::styled(format!("╰{}╯", "─".repeat(b - 2)), dim));
+        }
+        return rows.into_iter().map(Row::from).collect();
+    }
+    let one: usize = names.iter().map(|n| chars(n)).sum::<usize>() + 2 * chars(arrow);
+    if one <= w {
+        let mut spans = Vec::new();
+        for (i, n) in names.iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::styled(arrow, arrow_look));
+            }
+            spans.push(Span::styled(n.to_string(), look(Style::Bold)));
+        }
+        return vec![Row::from(spans)];
+    }
+    (0..3)
+        .map(|i| {
+            let mark = match (i, s.flowing) {
+                (0, _) => "  ",
+                (_, true) => "↓ ",
+                (_, false) => "x ",
+            };
+            Row::from(vec![
+                Span::styled(mark, arrow_look),
+                Span::styled(format!("{:<9}", titles[i]), dim),
+                Span::styled(cut(names[i], w.saturating_sub(11)), look(Style::Bold)),
+            ])
+        })
+        .collect()
+}
+
+/// One thing to do, reachable with the arrows and Enter; `key` does it at once.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Button {
+    pub label: String,
+    pub key: Option<char>,
+}
+
+pub fn button(label: &str, key: Option<char>) -> Button {
+    Button {
+        label: label.to_string(),
+        key,
+    }
+}
+
+/// The buttons, `cur` marked, on as many lines as `w` needs.
+pub fn buttons(v: &[Button], cur: Option<usize>, w: usize) -> Vec<Row<'static>> {
+    let mut rows: Vec<Vec<Span<'static>>> = Vec::new();
+    let mut used = 0;
+    for (i, b) in v.iter().enumerate() {
+        let on = cur == Some(i);
+        let key = b.key.map_or(String::new(), |k| format!(" {k}"));
+        // Mark, space, label, key, space.
+        let n = chars(&b.label) + chars(&key) + 3;
+        if rows.is_empty() || used + n + 1 > w {
+            rows.push(Vec::new());
+            used = 0;
+        } else {
+            rows.last_mut().unwrap().push(Span::raw(" "));
+            used += 1;
+        }
+        used += n;
+        let line = rows.last_mut().unwrap();
+        let mut label = Look::new().add_modifier(Modifier::BOLD);
+        let mut letter = look(Style::Dim);
+        if on {
+            label = label.add_modifier(Modifier::REVERSED);
+            letter = look(Style::Selected);
+        }
+        line.push(Span::styled(
+            if on { "›" } else { " " },
+            Look::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+        ));
+        line.push(Span::styled(format!(" {}", b.label), label));
+        line.push(Span::styled(key, letter));
+        line.push(Span::styled(" ", label));
+    }
+    rows.into_iter().map(Row::from).collect()
+}
+
+/// The top line: the brand, and `right` at the other end (below it when too long).
+fn header(right: &str, w: usize) -> Vec<Row<'static>> {
+    let mut spans = vec![Span::styled(
+        format!(" {BRAND}"),
+        Look::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+    )];
+    let mut left = 1 + chars(BRAND);
+    if left + 2 + chars(TAGLINE) + 3 + chars(right) < w {
+        spans.push(Span::raw(format!("  {TAGLINE}")));
+        left += 2 + chars(TAGLINE);
+    }
+    if right.is_empty() {
+        return vec![Row::from(spans)];
+    }
+    if left + 3 + chars(right) < w {
+        let gap = " ".repeat(w - left - chars(right) - 1);
+        spans.push(Span::styled(format!("{gap}{right}"), look(Style::Dim)));
+        return vec![Row::from(spans)];
+    }
+    let mut v = vec![Row::from(spans)];
+    v.extend(
+        wrap(right, w.saturating_sub(2), 2)
+            .into_iter()
+            .map(|l| Row::styled(format!(" {l}"), look(Style::Dim))),
+    );
+    v
+}
+
+fn card(f: &mut Frame, area: Rect, title: &str, tone: Option<Tone>, v: Vec<Row<'static>>) {
+    let mut block = Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(match tone {
+            Some(t) => Look::new().fg(colour(t)),
+            None => look(Style::Dim),
+        })
+        .padding(Padding::horizontal(1));
+    if !title.is_empty() {
+        block = block.title(Span::styled(format!(" {title} "), look(Style::Bold)));
+    }
     f.render_widget(text(v).block(block), area);
+}
+
+/// Put `rows` at line `*y`, cut at the bottom of the screen.
+fn put(f: &mut Frame, y: &mut u16, rows: Vec<Row<'static>>) {
+    let area = f.area();
+    let n = (rows.len() as u16).min(area.height.saturating_sub(*y));
+    f.render_widget(
+        text(rows),
+        Rect {
+            y: *y,
+            height: n,
+            ..area
+        },
+    );
+    *y += n;
+}
+
+/// Plain lines, indented one column.
+fn margin(v: &[Line]) -> Vec<Row<'static>> {
+    v.iter()
+        .map(|l| Row::styled(format!(" {}", l.text), look(l.style)))
+        .collect()
+}
+
+fn styled(style: Style, v: Vec<String>) -> Vec<Line> {
+    v.into_iter().map(|text| Line { style, text }).collect()
 }
 
 pub struct HomeView {
     pub health: (Tone, String),
-    /// What callers hear: the signal path and its meter.
-    pub path: Vec<Line>,
+    pub signal: Signal,
+    /// The level coming in from the mic, dBFS; `None` while nothing runs.
+    pub level: Option<f32>,
+    /// What callers hear, or what to do about it.
+    pub sentence: String,
+    pub notes: Vec<String>,
     pub rows: Vec<(&'static str, String)>,
+    pub buttons: Vec<Button>,
+    /// Highlight: a row, or (past the rows) a button.
     pub cur: usize,
     /// About the highlighted setting.
     pub about: String,
     pub keys: &'static str,
     pub dirty: bool,
     pub msg: String,
+    /// A question with its own buttons (and the highlighted one), in place of the actions.
+    pub ask: Option<(String, Vec<Button>, usize)>,
     /// The `?` box, when open.
     pub help: Option<&'static [&'static str]>,
 }
 
-fn health_lines((tone, health): &(Tone, String), w: usize) -> Vec<Row<'static>> {
-    let colour = match tone {
-        Tone::Good => Color::Green,
-        Tone::Warn => Color::Yellow,
-        Tone::Bad => Color::Red,
-    };
-    wrap(health, w, 3)
-        .into_iter()
-        .map(|l| Row::styled(l, Look::new().fg(colour).add_modifier(Modifier::BOLD)))
-        .collect()
-}
-
 /// The settings, a value that does not fit going on the lines below its name.
-fn setting_lines(v: &HomeView, w: usize) -> Vec<Line> {
+fn setting_lines(v: &HomeView, w: usize) -> Vec<Row<'static>> {
     let mut out = Vec::new();
     for (i, (name, value)) in v.rows.iter().enumerate() {
-        let style = if i == v.cur { Style::Selected } else { Style::Plain };
-        let mark = if i == v.cur { ">" } else { " " };
-        let one = format!("{mark} {name:<9} {value}");
-        let parts = if one.chars().count() <= w {
+        let on = i == v.cur && v.ask.is_none();
+        let mark = if on { "›" } else { " " };
+        let one = format!(" {mark} {name:<11}{value}");
+        let parts = if chars(&one) <= w {
             vec![one]
         } else {
-            std::iter::once(format!("{mark} {name}"))
+            std::iter::once(format!(" {mark} {name}"))
                 .chain(
-                    wrap(value, w.saturating_sub(4), 3)
+                    wrap(value, w.saturating_sub(6), 3)
                         .into_iter()
-                        .map(|l| format!("    {l}")),
+                        .map(|l| format!("     {l}")),
                 )
                 .collect()
         };
-        out.extend(parts.into_iter().map(|p| Line {
-            style,
-            text: format!("{p:<w$}"),
-        }));
+        let style = if on {
+            look(Style::Selected).add_modifier(Modifier::BOLD)
+        } else {
+            Look::new()
+        };
+        out.extend(parts.into_iter().map(|p| Row::styled(format!("{p:<w$}"), style)));
     }
     out
 }
 
-/// A line too long for `w` goes on over the next ones rather than being cut.
-fn fold(l: &Line, w: usize) -> Vec<Line> {
-    if l.text.chars().count() <= w {
-        return vec![l.clone()];
+/// The card at the top, in the richest form that fits `room` lines (borders included).
+fn live_card(v: &HomeView, w: usize, room: usize) -> Vec<Row<'static>> {
+    let health = || -> Vec<Row<'static>> {
+        // A narrow window breaks between the two states, not inside one.
+        let lines = if chars(&v.health.1) <= w {
+            vec![v.health.1.clone()]
+        } else {
+            v.health.1.split(" · ").flat_map(|p| wrap(p, w, 2)).collect()
+        };
+        lines
+            .into_iter()
+            .map(|l| Row::styled(l, Look::new().fg(colour(v.health.0)).add_modifier(Modifier::BOLD)))
+            .collect()
+    };
+    let level = v.level.map(|db| meter("Your mic", db, w));
+    let sentence: Vec<Row<'static>> = wrap(&v.sentence, w, 4).into_iter().map(Row::raw).collect();
+    let notes: Vec<String> = v.notes.iter().flat_map(|n| wrap(n, w, 3)).collect();
+    let build = |boxes: bool, air: bool, picture: bool, meter: bool| {
+        let mut rows = health();
+        if air {
+            rows.push(Row::default());
+        }
+        if picture {
+            rows.extend(path(&v.signal, w, boxes));
+        }
+        if air {
+            rows.push(Row::default());
+        }
+        if meter {
+            rows.extend(level.clone());
+        }
+        rows.extend(sentence.iter().cloned());
+        rows.extend(notes.iter().map(|l| Row::styled(l.clone(), look(Style::Dim))));
+        rows
+    };
+    // (boxes, blank lines, picture, meter), the richest first.
+    for (boxes, air, picture, meter) in [
+        (true, true, true, true),
+        (true, false, true, true),
+        (false, false, true, true),
+        (false, false, false, true),
+    ] {
+        let rows = build(boxes, air, picture, meter);
+        let outside = if air { 3 } else { 0 };
+        if rows.len() + 2 + outside <= room {
+            return rows;
+        }
     }
-    wrap(&l.text, w, 4)
-        .into_iter()
-        .map(|text| Line { style: l.style, text })
-        .collect()
+    let mut rows = build(false, false, false, false);
+    rows.truncate(room.saturating_sub(2));
+    rows
+}
+
+/// The actions: what you do with your voice on one line, the rest on the next,
+/// where they fit so; else one after the other.
+fn action_rows(v: &HomeView, w: usize) -> Vec<Row<'static>> {
+    let cur = v.cur.checked_sub(v.rows.len());
+    let first = v.buttons.len().min(4);
+    let (a, b) = v.buttons.split_at(first);
+    let top = buttons(a, cur.filter(|c| *c < first), w);
+    let rest = buttons(b, cur.and_then(|c| c.checked_sub(first)), w);
+    if top.len() == 1 && rest.len() <= 1 {
+        top.into_iter().chain(rest).collect()
+    } else {
+        buttons(&v.buttons, cur, w)
+    }
 }
 
 pub fn home(f: &mut Frame, v: &HomeView) {
     let area = f.area();
-    let w = inner(area.width as usize);
-    let full = (area.width as usize).saturating_sub(1).max(10);
-    let line = |style, t: String| Line { style, text: t };
+    let (width, height) = (area.width as usize, area.height as usize);
+    let w = inner(width);
+    let full = width.saturating_sub(2).max(10);
 
     // The keys and what there is to say stay at the bottom, whatever the height.
     let mut foot: Vec<Line> = Vec::new();
     if v.dirty {
-        let note = "Unsaved changes: s saves them, and callers get them.";
-        foot.extend(wrap(note, full, 2).into_iter().map(|l| line(Style::Bold, l)));
+        let note = "● Unsaved changes: Save & run (s) gives them to your callers.";
+        foot.extend(styled(Style::Bold, wrap(note, full, 2)));
     }
-    foot.extend(wrap(&v.msg, full, 4).into_iter().map(|l| line(Style::Plain, l)));
-    foot.extend(hints(v.keys, full).into_iter().map(|l| line(Style::Dim, l)));
+    foot.extend(styled(Style::Plain, wrap(&v.msg, full, 4)));
+    foot.extend(styled(Style::Dim, hints(v.keys, full)));
 
-    let mut top = health_lines(&v.health, w);
-    let path: Vec<Line> = v.path.iter().flat_map(|l| fold(l, w)).collect();
-    top.extend(path.iter().map(row));
-    let settings = setting_lines(v, w);
-    let [body, d] = Layout::vertical([Constraint::Min(0), Constraint::Length(foot.len() as u16)]).areas(area);
-    let [a, b, c] = Layout::vertical([
-        Constraint::Length(top.len() as u16 + 2),
-        Constraint::Length(settings.len() as u16 + 2),
-        Constraint::Min(0),
-    ])
-    .areas(body);
-    f.render_widget(
-        Paragraph::new(top).block(
-            Block::bordered()
-                .title(" micmic ")
-                .padding(ratatui::widgets::Padding::horizontal(1)),
-        ),
-        a,
-    );
-    boxed(f, b, "Settings", &settings);
-    let about: Vec<Line> = wrap(&v.about, full.saturating_sub(2), 3)
-        .into_iter()
-        .map(|l| line(Style::Dim, format!("  {l}")))
-        .collect();
-    f.render_widget(text(&about), c);
-    f.render_widget(text(&foot), d);
+    let top = header(concat!("v", env!("CARGO_PKG_VERSION")), width);
+    let settings = setting_lines(v, width.saturating_sub(1));
+    let actions = match &v.ask {
+        Some((question, b, cur)) => {
+            let mut a = margin(&styled(Style::Bold, wrap(question, full, 3)));
+            a.extend(buttons(b, Some(*cur), full));
+            a
+        }
+        None => action_rows(v, width),
+    };
+    let need = top.len() + settings.len() + actions.len() + foot.len();
+    // The live card comes before the headings and gaps.
+    let room = height.saturating_sub(need);
+    let live = live_card(v, w, room.max(5));
+    let mut spare = room.saturating_sub(live.len() + 2);
+    let mut take = |n: usize| {
+        let ok = spare >= n;
+        if ok {
+            spare -= n;
+        }
+        ok
+    };
+    let heading = take(1);
+    let gap = take(1);
+    let gap_top = take(1);
+    let about = wrap(&v.about, full.saturating_sub(2), 3);
+    let about = if v.ask.is_none() && take(about.len()) {
+        about
+    } else {
+        Vec::new()
+    };
+
+    let foot_at = area.height.saturating_sub(foot.len() as u16);
+    let body = Rect {
+        height: foot_at,
+        ..area
+    };
+    {
+        let mut y = 0;
+        let mut put_in = |rows: Vec<Row<'static>>| {
+            let n = (rows.len() as u16).min(body.height.saturating_sub(y));
+            f.render_widget(text(rows), Rect { y, height: n, ..area });
+            y += n;
+        };
+        put_in(top);
+        if gap_top {
+            put_in(vec![Row::default()]);
+        }
+        let n = (live.len() as u16 + 2).min(body.height.saturating_sub(y));
+        card(f, Rect { y, height: n, ..area }, "", Some(v.health.0), live);
+        y += n;
+        let mut put_in = |rows: Vec<Row<'static>>| {
+            let n = (rows.len() as u16).min(body.height.saturating_sub(y));
+            f.render_widget(text(rows), Rect { y, height: n, ..area });
+            y += n;
+        };
+        if heading {
+            put_in(vec![Row::styled(" Settings", look(Style::Dim))]);
+        }
+        put_in(settings);
+        put_in(
+            about
+                .into_iter()
+                .map(|l| Row::styled(format!("   {l}"), look(Style::Dim)))
+                .collect(),
+        );
+        if gap {
+            put_in(vec![Row::default()]);
+        }
+        put_in(actions);
+    }
+    let mut y = foot_at;
+    put(f, &mut y, margin(&foot));
 
     if let Some(keys) = v.help {
-        let width = area.width.min(60);
-        let body: Vec<Line> = keys
+        let inside = inner(width);
+        let body: Vec<Row> = keys
             .iter()
-            .flat_map(|k| fold(&line(Style::Plain, k.to_string()), inner(width as usize)))
+            .flat_map(|k| {
+                if chars(k) <= inside {
+                    vec![Row::raw(*k)]
+                } else {
+                    wrap(k, inside, 3).into_iter().map(Row::raw).collect()
+                }
+            })
             .collect();
-        let height = area.height.min(body.len() as u16 + 2);
-        let at = Rect {
-            x: (area.width - width) / 2,
-            y: (area.height - height) / 2,
-            width,
-            height,
-        };
-        f.render_widget(Clear, at);
-        boxed(f, at, "Keys", &body);
+        f.render_widget(Clear, area);
+        let mut y = 0;
+        put(f, &mut y, header("", width));
+        let height = area.height.saturating_sub(y).min(body.len() as u16 + 2);
+        card(f, Rect { y, height, ..area }, "Keys", None, body);
     }
 }
 
-/// A step of the first-run setup (or the check report): a titled box and its keys.
-pub struct Panel {
+/// A piece of a page's card.
+pub enum Part {
+    Text(Line),
+    Path(Signal),
+    Meter(String, f32),
+}
+
+/// Every screen but home: a titled card, what stays below it, buttons, a message
+/// and the keys.
+#[derive(Default)]
+pub struct Page {
+    /// The header's right side: where you are.
+    pub right: String,
     pub title: String,
-    pub body: Vec<Line>,
+    pub tone: Option<Tone>,
+    pub body: Vec<Part>,
+    /// Below the card: about the highlighted line.
+    pub note: Vec<Line>,
+    pub buttons: Vec<Button>,
+    pub cur: usize,
+    pub msg: String,
     pub keys: &'static str,
 }
 
-pub fn panel(f: &mut Frame, p: &Panel) {
+pub fn page(f: &mut Frame, p: &Page) {
     let area = f.area();
-    let full = (area.width as usize).saturating_sub(1).max(10);
-    let keys: Vec<Line> = hints(p.keys, full)
-        .into_iter()
-        .map(|text| Line {
-            style: Style::Dim,
-            text,
+    let (width, height) = (area.width as usize, area.height as usize);
+    let w = inner(width);
+    let full = width.saturating_sub(2).max(10);
+
+    let top = header(&p.right, width);
+    let mut below = margin(&p.note);
+    if !p.buttons.is_empty() {
+        below.push(Row::default());
+        below.extend(buttons(&p.buttons, Some(p.cur), width));
+    }
+    below.extend(margin(&styled(Style::Plain, wrap(&p.msg, full, 4))));
+    let keys = margin(&styled(Style::Dim, hints(p.keys, full)));
+
+    let room = height.saturating_sub(top.len() + below.len() + keys.len());
+    let mut body = Vec::new();
+    // The line that must stay in view on a short window.
+    let mut at = 0;
+    let label_w = p
+        .body
+        .iter()
+        .filter_map(|p| match p {
+            Part::Meter(l, _) => Some(chars(l)),
+            _ => None,
         })
-        .collect();
-    let [a, b] = Layout::vertical([Constraint::Min(0), Constraint::Length(keys.len() as u16)]).areas(area);
-    boxed(f, a, &p.title, &p.body);
-    f.render_widget(text(&keys), b);
+        .max()
+        .unwrap_or(0);
+    for part in &p.body {
+        match part {
+            Part::Text(l) => {
+                if l.style == Style::Selected {
+                    at = body.len();
+                    body.push(Row::styled(format!("{:<w$}", l.text), look(l.style)));
+                } else if chars(&l.text) <= w {
+                    body.push(row(l));
+                } else {
+                    body.extend(
+                        wrap(&l.text, w, 6)
+                            .into_iter()
+                            .map(|t| Row::styled(t, look(l.style))),
+                    );
+                }
+            }
+            Part::Path(s) => body.extend(path(s, w, room >= 14)),
+            Part::Meter(label, db) => body.push(meter(&format!("{label:<label_w$}"), *db, w)),
+        }
+    }
+    let inside = room.saturating_sub(2);
+    if body.len() > inside {
+        body = body.drain(crate::home::window(at, body.len(), inside)).collect();
+    }
+
+    let mut y = 0;
+    put(f, &mut y, top);
+    let n = (body.len() as u16 + 2).min(room as u16);
+    card(f, Rect { y, height: n, ..area }, &p.title, p.tone, body);
+    y += n;
+    put(f, &mut y, below);
+    let mut y = area.height.saturating_sub(keys.len() as u16);
+    put(f, &mut y, keys);
 }
 
 #[cfg(test)]
@@ -204,11 +654,15 @@ pub mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
-    /// The screen as text, one line per row, trailing spaces cut.
-    pub fn snapshot(w: u16, h: u16, draw: impl FnOnce(&mut Frame)) -> String {
+    fn buffer(w: u16, h: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         t.draw(draw).unwrap();
-        let buf = t.backend().buffer();
+        t.backend().buffer().clone()
+    }
+
+    /// The screen as text, one line per row, trailing spaces cut.
+    pub fn snapshot(w: u16, h: u16, draw: impl FnOnce(&mut Frame)) -> String {
+        let buf = buffer(w, h, draw);
         (0..h)
             .map(|y| {
                 let l: String = (0..w).map(|x| buf[(x, y)].symbol()).collect();
@@ -223,27 +677,28 @@ pub mod tests {
                 Tone::Good,
                 "● Live in the background (2 h 5 min) · starts at login".into(),
             ),
-            path: vec![
-                Line {
-                    style: Style::Plain,
-                    text: "Callers hear  USB Mic  ▮▮▮▮▮▮▯▯▯▯  -23 dBFS".into(),
-                },
-                Line {
-                    style: Style::Plain,
-                    text: "              ->  Clear for calls  ->  BlackHole 2ch".into(),
-                },
-            ],
+            signal: Signal {
+                mic: "USB Mic".into(),
+                voice: "Clear for calls".into(),
+                call: "BlackHole 2ch".into(),
+                flowing: true,
+            },
+            level: Some(-23.0),
+            sentence: "Callers hear you. In your call app pick the microphone \"BlackHole 2ch\".".into(),
+            notes: Vec::new(),
             rows: vec![
                 ("Profile", "Clear for calls (built-in) *".into()),
                 ("Mic", "Automatic (the clearest of your mics)".into()),
-                ("Output", "Automatic: BlackHole 2ch (virtual mic)".into()),
+                ("Output", "Automatic (BlackHole 2ch)".into()),
                 ("At login", "On".into()),
             ],
+            buttons: crate::home::actions(false),
             cur: 0,
-            about: "What callers hear. * fits your voice (t tunes and finds out).".into(),
+            about: "What callers hear. * fits your voice.".into(),
             keys: crate::home::HOME_KEYS,
             dirty: false,
             msg: String::new(),
+            ask: None,
             help: None,
         }
     }
@@ -253,41 +708,125 @@ pub mod tests {
         let s = snapshot(80, 24, |f| home(f, &view()));
         println!("{s}");
         for want in [
+            "((•)) micmic",
             "● Live in the background",
-            "Callers hear  USB Mic",
-            "> Profile   Clear for calls (built-in) *",
-            "  Output    Automatic: BlackHole 2ch (virtual mic)",
+            "╭ you",
+            "│ USB Mic",
+            "──>",
+            "good",
+            "› Profile    Clear for calls (built-in) *",
+            "  Output     Automatic (BlackHole 2ch)",
             "What callers hear.",
-            "? help  q quit",
+            "Tune my voice t",
+            "Quit q",
+            "? help",
         ] {
             assert!(s.contains(want), "{want}\n{s}");
         }
     }
 
     #[test]
-    fn home_when_narrow_keeps_values_and_keys() {
+    fn home_when_narrow_keeps_values_actions_and_keys() {
         let mut v = view();
         v.dirty = true;
         v.cur = 2;
-        let s = snapshot(40, 30, |f| home(f, &v));
-        println!("{s}");
-        for want in ["(virtual mic)", "Unsaved changes", "q quit", "h hear", "t tune"] {
-            assert!(s.contains(want), "{want}\n{s}");
+        v.rows[2].1 = "CABLE Input (VB-Audio Virtual Cable) (virtual mic)".into();
+        for (w, h) in [(50, 20), (40, 30)] {
+            let s = snapshot(w, h, |f| home(f, &v));
+            println!("{s}");
+            for want in [
+                "(virtual mic)",
+                "Unsaved changes",
+                "Save & run",
+                "Quit q",
+                "Esc quit",
+            ] {
+                assert!(s.contains(want), "{w}x{h}: {want}\n{s}");
+            }
         }
         // Too short for everything: the keys stay.
-        assert!(snapshot(40, 8, |f| home(f, &v)).contains("q quit"));
+        assert!(snapshot(40, 8, |f| home(f, &v)).contains("Esc quit"));
         snapshot(5, 2, |f| home(f, &v));
     }
 
     #[test]
-    fn help_box_lists_the_other_keys() {
+    fn a_small_window_keeps_the_path_and_the_mic_to_pick() {
+        let s = snapshot(50, 20, |f| home(f, &view()));
+        println!("{s}");
+        for want in ["↓ micmic", "\"BlackHole 2ch\"", "starts at login", "good"] {
+            let found = s.contains(want) || (want.starts_with('↓') && s.contains("──>"));
+            assert!(found, "{want}\n{s}");
+        }
+    }
+
+    #[test]
+    fn a_question_has_buttons_of_its_own() {
+        let mut v = view();
+        v.ask = Some((
+            "Save first?".into(),
+            vec![button("Save", Some('s')), button("Discard", Some('d'))],
+            1,
+        ));
+        let s = snapshot(80, 24, |f| home(f, &v));
+        assert!(s.contains("Save first?") && s.contains("› Discard"), "{s}");
+        assert!(!s.contains("Tune my voice"), "{s}");
+    }
+
+    #[test]
+    fn help_box_lists_the_keys() {
         let mut v = view();
         v.help = Some(crate::home::HELP);
-        for (w, h) in [(80, 24), (40, 24)] {
+        for (w, h) in [(80, 24), (50, 20)] {
             let s = snapshot(w, h, |f| home(f, &v));
             for want in ["Keys", "x  stop", "c  check", "w  setup"] {
                 assert!(s.contains(want), "{want}\n{s}");
             }
         }
+    }
+
+    #[test]
+    fn levels_and_state_are_told_without_colour() {
+        assert_eq!(verdict(-120.0).0, "no sound");
+        assert_eq!(verdict(f32::NAN).0, "no sound");
+        assert_eq!(verdict(-60.0).0, "silent");
+        assert_eq!(verdict(-48.0).0, "quiet");
+        assert_eq!(verdict(-23.0).0, "good");
+        assert_eq!(verdict(-2.0).0, "too loud");
+        let both = |db| {
+            let (a, b) = bar(db, 8);
+            a + &b
+        };
+        assert_eq!(both(-120.0), "░░░░░░░░");
+        assert_eq!(both(f32::NAN), "░░░░░░░░");
+        assert_eq!(both(-30.0), "████░░░░");
+        assert_eq!(both(6.0), "████████");
+        let mut v = view();
+        let mut plain = buffer(80, 24, |f| home(f, &v));
+        assert!(plain.content.iter().any(|c| c.fg != Color::Reset));
+        no_colour(&mut plain);
+        assert!(plain.content.iter().all(|c| c.fg == Color::Reset));
+        v.signal.flowing = false;
+        assert!(snapshot(80, 24, |f| home(f, &v)).contains("─x─"));
+        assert!(snapshot(50, 20, |f| home(f, &v)).contains("x "));
+    }
+
+    #[test]
+    fn a_long_list_keeps_the_highlight_in_view() {
+        let p = Page {
+            title: "Pick".into(),
+            body: (0..40)
+                .map(|i| {
+                    Part::Text(Line {
+                        style: if i == 33 { Style::Selected } else { Style::Plain },
+                        text: format!("item {i}"),
+                    })
+                })
+                .collect(),
+            keys: "Esc back",
+            ..Default::default()
+        };
+        let s = snapshot(50, 20, |f| page(f, &p));
+        assert!(s.contains("item 33") && s.contains("Esc back"), "{s}");
+        snapshot(5, 2, |f| page(f, &p));
     }
 }

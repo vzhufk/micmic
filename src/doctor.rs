@@ -181,10 +181,14 @@ pub fn run(host: &cpal::Host, store: &Store, o: Opts) -> Res<()> {
                 for p in &take.problems {
                     println!("  {}  {}", if p.redo { "!" } else { "-" }, p.text);
                 }
-                println!("\n  Space: record again (recommended)   c: continue anyway   q: quit");
+                println!();
                 // Only the listed keys act: a stray one must not throw the take away.
                 loop {
-                    match keys::wait()? {
+                    match keys::choose(&[
+                        (Key::Space, "Space: record again (recommended)"),
+                        (Key::Char('c'), "c: continue anyway"),
+                        (Key::Char('q'), "q: quit"),
+                    ])? {
                         Key::Char('c') => break,
                         Key::Space | Key::Enter | Key::Char('r') => continue 'take,
                         Key::Char('q') | Key::Quit => return quit(),
@@ -207,12 +211,13 @@ pub fn run(host: &cpal::Host, store: &Store, o: Opts) -> Res<()> {
                 heading(3, "A few more sounds");
                 let what: Vec<&str> = unsure.iter().map(|i| DRILLS[*i].1).collect();
                 println!("  I am not sure yet about {}.", what.join(" and "));
-                println!(
-                    "  Space: record {} short lines for that   s: skip   q: quit",
-                    2 * unsure.len()
-                );
+                let record = format!("Space: record {} short lines for that", 2 * unsure.len());
                 let more = loop {
-                    match keys::wait()? {
+                    match keys::choose(&[
+                        (Key::Space, record.as_str()),
+                        (Key::Char('s'), "s: skip"),
+                        (Key::Char('q'), "q: quit"),
+                    ])? {
                         Key::Space | Key::Enter => break true,
                         Key::Char('s') => break false,
                         Key::Char('q') | Key::Quit => return quit(),
@@ -246,15 +251,23 @@ pub fn run(host: &cpal::Host, store: &Store, o: Opts) -> Res<()> {
             let mut k: usize = 1;
             let mut shown = plan.full.clone();
             loop {
-                println!(
-                    "\n  {}d details   p AI prompt   x extra sounds   r record again   q quit",
-                    if plan.is_empty() {
-                        "l listen   "
-                    } else {
-                        "l listen   a apply   - + strength   "
-                    }
-                );
-                match keys::wait()? {
+                println!();
+                let mut options = vec![(Key::Char('l'), "l listen")];
+                if !plan.is_empty() {
+                    options.extend([
+                        (Key::Char('a'), "a apply"),
+                        (Key::Char('-'), "- softer"),
+                        (Key::Char('+'), "+ stronger"),
+                    ]);
+                }
+                options.extend([
+                    (Key::Char('d'), "d details"),
+                    (Key::Char('p'), "p AI prompt"),
+                    (Key::Char('x'), "x extra sounds"),
+                    (Key::Char('r'), "r record again"),
+                    (Key::Char('q'), "q quit"),
+                ]);
+                match keys::choose(&options)? {
                     Key::Char('l') => {
                         if out.is_none() {
                             match output(host, o.phones) {
@@ -338,8 +351,15 @@ pub fn run(host: &cpal::Host, store: &Store, o: Opts) -> Res<()> {
                             let done = if takes.has(d.0) { "  (recorded)" } else { "" };
                             println!("    {}  {}{done}", i + 1, d.1);
                         }
-                        println!("  Number: record that set   any other key: back");
-                        if let Key::Char(ch) = keys::wait()?
+                        println!("  Pick a set to record:");
+                        let mut sets: Vec<(Key, &str)> = ["1", "2", "3", "4", "5"]
+                            .into_iter()
+                            .zip('1'..)
+                            .map(|(label, key)| (Key::Char(key), label))
+                            .take(DRILLS.len())
+                            .collect();
+                        sets.push((Key::Quit, "back"));
+                        if let Key::Char(ch) = keys::choose(&sets)?
                             && let Some(i) = ch
                                 .to_digit(10)
                                 .and_then(|n| (n as usize).checked_sub(1))
@@ -458,7 +478,7 @@ fn choose(host: &cpal::Host, store: &Store, c: &mut Control) -> Res<u8> {
 
 fn bar(db: f32, width: usize) -> String {
     let n = (((db + 60.0) / 60.0).clamp(0.0, 1.0) * width as f32) as usize;
-    format!("{}{}", "#".repeat(n), "·".repeat(width - n))
+    format!("{}{}", "█".repeat(n), "░".repeat(width - n))
 }
 
 /// What the level of the last moment says, for the live meter.
@@ -499,7 +519,7 @@ fn level_check(devs: &[MicDev]) -> Res<bool> {
         let rms = recent.iter().map(|l| l.rms_db).fold(-120.0, f32::max);
         let peak = recent.iter().map(|l| l.peak_db).fold(-120.0, f32::max);
         print!(
-            "\r\x1b[2K  [{}] {:>4.0} dBFS  {}",
+            "\r\x1b[2K  {}  {:>4.0} dB  {}",
             bar(l.rms_db, 24),
             l.rms_db.max(-99.0),
             verdict(rms, peak)
@@ -741,11 +761,12 @@ fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, back: bool) -> R
     let mut go = false;
     loop {
         if !go {
-            println!(
-                "  Space: record{}   q: quit",
-                if back { "   r: redo the line before" } else { "" }
-            );
-            match keys::wait()? {
+            let mut options = vec![(Key::Space, "Space: record")];
+            if back {
+                options.push((Key::Char('r'), "r: redo the line before"));
+            }
+            options.push((Key::Char('q'), "q: quit"));
+            match keys::choose(&options)? {
                 Key::Space | Key::Enter => {}
                 Key::Char('r') if back => return Ok(Flow::Back),
                 Key::Char('q') | Key::Quit => return Ok(Flow::Quit),
@@ -761,9 +782,12 @@ fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, back: bool) -> R
             }
             Err(why) => {
                 println!("  !    {why}");
-                println!("  Space: record it again   k: keep it anyway   q: quit");
                 loop {
-                    match keys::wait()? {
+                    match keys::choose(&[
+                        (Key::Space, "Space: record it again"),
+                        (Key::Char('k'), "k: keep it anyway"),
+                        (Key::Char('q'), "q: quit"),
+                    ])? {
                         Key::Space | Key::Enter => break go = true,
                         Key::Char('k') => {
                             takes.push(label, clip);

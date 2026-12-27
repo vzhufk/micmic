@@ -3,7 +3,9 @@
 
 fn read(file: &str) -> String {
     let path = format!("{}/{file}", env!("CARGO_MANIFEST_DIR"));
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    // A Windows checkout may end lines with CRLF.
+    text.replace("\r\n", "\n")
 }
 
 #[test]
@@ -134,6 +136,8 @@ fn a_windows_download_with_a_wrong_checksum_is_not_installed() {
         .arg(format!("{}/scripts/install.ps1", env!("CARGO_MANIFEST_DIR")))
         .env("MICMIC_DIST", &dir)
         .env("MICMIC_SKIP_DRIVER", "1")
+        // A PowerShell 7 parent leaves a module path Windows PowerShell cannot use.
+        .env_remove("PSModulePath")
         .stdin(std::process::Stdio::null())
         .output()
         .unwrap();

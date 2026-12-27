@@ -264,6 +264,8 @@ mod com {
     fn powershell(script: &str) -> Res<()> {
         let ok = std::process::Command::new("powershell")
             .args(["-NoProfile", "-Command", script])
+            // Started from PowerShell 7, its module path would hide Expand-Archive.
+            .env_remove("PSModulePath")
             .status()?
             .success();
         ok.then_some(())

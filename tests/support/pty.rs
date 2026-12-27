@@ -13,6 +13,7 @@ const ROWS: usize = 30;
 
 pub const UP: &str = "\x1b[A";
 pub const DOWN: &str = "\x1b[B";
+pub const RIGHT: &str = "\x1b[C";
 pub const ENTER: &str = "\r";
 pub const ESC: &str = "\x1b";
 pub const CTRL_C: &str = "\x03";
@@ -167,6 +168,7 @@ fn render(text: &str) -> String {
                     'H' => (row, col) = (a.clamp(1, ROWS) - 1, b.max(1) - 1),
                     'G' => col = a.max(1) - 1,
                     'C' => col += a.max(1),
+                    'A' => row = row.saturating_sub(a.max(1)),
                     'J' if a == 2 => *grid = blank(),
                     'J' => {
                         grid[row][col.min(COLS)..].fill(' ');

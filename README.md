@@ -84,26 +84,36 @@ Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor
 Type `micmic` in a terminal. The home screen is the main way to use it:
 
 ```
-┌ micmic ──────────────────────────────────────────────────────────────────────┐
-│ ● Live in the background (2 h 5 min) · starts at login                       │
-│ Callers hear  USB Mic  ▮▮▮▮▮▮▯▯▯▯  -23 dBFS                                  │
-│               ->  Clear for calls  ->  BlackHole 2ch                         │
-└──────────────────────────────────────────────────────────────────────────────┘
-┌ Settings ────────────────────────────────────────────────────────────────────┐
-│ > Profile   Clear for calls (built-in) *                                     │
-│   Mic       Automatic (the clearest of your mics)                            │
-│   Output    Automatic: BlackHole 2ch (virtual mic)                           │
-│   At login  On                                                               │
-└──────────────────────────────────────────────────────────────────────────────┘
-  What callers hear. * fits your voice (t tunes and finds out).
+ ((•)) micmic  your voice, clearer on every call                         v1.2.0
 
-↑/↓ move  Enter change  s save & run  t tune  h hear  ? help  q quit
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ● Live in the background (2 h 5 min) · starts at login                       │
+│                                                                              │
+│ ╭ you ────╮     ╭ micmic ─╮     ╭ call app ─────╮                            │
+│ │ USB Mic │ ──> │ Neutral │ ──> │ BlackHole 2ch │                            │
+│ ╰─────────╯     ╰─────────╯     ╰───────────────╯                            │
+│                                                                              │
+│ Your mic  ████████████████████░░░░░░░░░░░░  good      -23 dB                 │
+│ Callers hear you. In your call app pick the microphone "BlackHole 2ch".      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ Settings
+ › Profile    Neutral (built-in)
+   Mic        Automatic (the clearest mic)
+   Output     Automatic (BlackHole 2ch)
+   At login   On
+   Light touch: low cut, gentle expander and compressor, no tone change. A
+   clean starting point.
+
+  Save & run s    Tune my voice t    Listen h    Mute m
+  Stop x    Check c    Setup w    Help ?    Quit q
+
+ ↑/↓ move  ←/→ buttons  Enter choose  Esc quit  ? help
 ```
-The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. `?` lists every key; `c` runs the same check as `micmic check`; `w` runs the first-time setup again.
+The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. Everything works with the arrows, Enter and Esc alone, so any keyboard layout will do: ↑/↓ walk the settings and the buttons, ←/→ walk along the buttons. Each button also has a letter (`?` lists them); **Check** (`c`) runs the same check as `micmic check`, **Setup** (`w`) the first-time setup again, **Mute** (`m`) silences you for callers. Set `NO_COLOR` for no colour.
 
 1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
 2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).
-3. **Hear it:** `h` plays your picks to your headphones (never speakers) in that window: ←/→ switches profile, Space switches between the raw mic and the profile, `i` the mic, Esc goes back. Callers keep getting what is saved meanwhile.
+3. **Hear it:** `h` plays your picks to your headphones (never speakers) in that window: ←/→ switches profile, Space or Enter switches between the raw mic and the profile, ↑/↓ goes to the mic row (←/→ or `i` changes it), Esc goes back. Callers keep getting what is saved meanwhile.
 4. **Save & run:** `s` saves and makes sure micmic runs in the background with it; a running micmic picks it up within a second, and the top shows it. Unsaved changes are marked; `q` asks before dropping them.
 5. **Every day:** Enter on **At login** starts micmic in the background at every login. `x` stops it. Closing the home screen leaves it running.
 
@@ -183,17 +193,18 @@ Play micmic into the headphones you are wearing instead of the virtual mic (head
 micmic devices                               # find your headphones' output name
 micmic run --out "Your headphones"
 ```
-That window is one panel, redrawn in place: what goes out (mic in use, profile, output), the live levels, one line of keys and the last message. `l` shows every profile, the best fits from your last `doctor` first (`*`), then your own, then the rest (`>` is the one in use). Single keys, no Enter needed:
+That window is one panel, redrawn in place: what goes out (mic in use, profile, output), the live levels, a row of buttons (←/→ and Enter) and the last message. `l` shows every profile, the best fits from your last `doctor` first (`*`), then your own, then the rest (`>` is the one in use). Single keys, no Enter needed:
 
 | Key | Does |
 |---|---|
-| `n` / `p` (or arrows) | next / previous profile |
+| `n` / `p` (or ↑/↓) | next / previous profile |
+| ←/→, then Enter | walk the buttons and press one (Raw mic is highlighted first) |
 | `1`-`9` | that profile; `0` puts back what you had when micmic started |
-| Enter or Space | processing off and on (bypass): raw, profile A, raw, profile B |
+| Enter or Space (or `b`) | processing off and on (bypass): raw, profile A, raw, profile B |
 | `i` | next mic: automatic, then each connected mic on its own |
 | `o` | next output: the virtual mic, then each headphone or other output (speakers are skipped: they feed back). Anything but the virtual mic is for this run only |
 | `l` | show or hide the profile list |
-| `q` or Ctrl-C | quit |
+| `q`, Esc or Ctrl-C | quit |
 
 Profiles go on the layer the doctor last tuned (or the mixed mic) and are saved, as with `micmic profile use`. The panel shows `BYPASS` while bypass is on. `micmic run --quiet`, or a run without a terminal, prints plain lines instead. Bypass is also quieter,
  because the auto-level is off too: judge clarity and noise, not loudness. When done, start `micmic run --out auto` again so call apps get MicMic. You hear yourself with a little delay; that is the buffering, not what callers get.

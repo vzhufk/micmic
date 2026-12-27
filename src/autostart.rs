@@ -84,11 +84,6 @@ pub fn state() -> Res<Login> {
     Ok(judge(item.as_deref(), disabled, |p| p.is_file()))
 }
 
-/// True only when the login item is there and will work.
-pub fn is_on() -> Res<bool> {
-    Ok(state()? == Login::On)
-}
-
 /// `state` of the login item's text; `disabled`: the system has it switched off.
 fn judge(item: Option<&str>, disabled: bool, exists: impl Fn(&Path) -> bool) -> Login {
     let Some(item) = item else {

@@ -1,6 +1,7 @@
 mod adaptive;
 mod analyze;
 mod autostart;
+mod check;
 mod cli;
 mod devices;
 mod doctor;
@@ -18,8 +19,10 @@ mod profile;
 mod service;
 mod store;
 mod take;
+mod ui;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod win_mic;
+mod wizard;
 
 /// Test-only allocator that counts allocations per thread, so tests can prove
 /// the audio path does not allocate.
@@ -118,6 +121,9 @@ enum Cmd {
     /// Is micmic running, with what output, mic and profile. Exit code 0 when it
     /// runs, 3 when it does not.
     Status,
+    /// Is everything in place: virtual mic, mic, start at login, the running micmic.
+    /// Changes nothing; exit code 1 when something fails.
+    Check,
     /// Show the setup and the voice settings of the mixed mic, or of one mic.
     Show {
         /// A mic's own settings instead of the mixed mic's.
@@ -277,6 +283,7 @@ fn real_main() -> Res<()> {
             }
             Ok(())
         }
+        Cmd::Check => check::cmd(&host, &store),
         Cmd::Autostart { state } => autostart::autostart(&store, state.map(|s| s == "on")),
         Cmd::VirtualMic { undo, elevated } => win_mic::run(undo, elevated),
         Cmd::Profile { cmd } => {

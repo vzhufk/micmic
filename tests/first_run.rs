@@ -33,12 +33,22 @@ fn a_fresh_install_answers_and_writes_nothing() {
     assert_eq!(version.trim(), concat!("micmic ", env!("CARGO_PKG_VERSION")));
     // Without a terminal, plain `micmic` is the help.
     let help = text(&micmic(&dir, &[]));
-    for cmd in ["doctor", "start", "autostart", "virtual-mic"] {
+    for cmd in ["doctor", "start", "autostart", "virtual-mic", "check"] {
         assert!(help.contains(cmd), "help lists {cmd}");
     }
     assert!(!text(&micmic(&dir, &["show"])).is_empty());
     assert!(text(&micmic(&dir, &["profile", "list"])).contains("Clear for calls"));
     assert_eq!(micmic(&dir, &["status"]).status.code(), Some(3), "not running");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing written");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn check_fails_on_a_fresh_install_and_writes_nothing() {
+    let dir = scratch("check");
+    let o = micmic(&dir, &["check"]);
+    assert_eq!(o.status.code(), Some(1), "not running");
+    assert!(String::from_utf8_lossy(&o.stdout).contains("not running"));
     assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0, "nothing written");
     let _ = std::fs::remove_dir_all(&dir);
 }

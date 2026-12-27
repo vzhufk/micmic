@@ -6,13 +6,15 @@
 //! meanwhile is kept) and makes sure the background micmic runs; it reloads
 //! config.json by itself. `h` plays the draft to headphones in this process, writing
 //! neither config.json nor status.json, so the background run keeps feeding callers.
-//! `t` runs the doctor for the mixed mic.
+//! `t` runs the doctor for the mixed mic. `c` shows `micmic check`, `w` (and a
+//! first run without config.json) the setup (`wizard`).
 //!
-//! The terminal: alternate screen, hidden cursor and raw mode, all undone by
+//! Drawing is ratatui's (`ui`). The terminal: alternate screen, hidden cursor and raw mode, all undone by
 //! `restore` (on drop, on a panic, and before `process::exit`). Raw mode is switched
 //! here and not with `keys::Raw` because `restore` must also work from other threads
 //! that end the process.
 
+use crate::autostart::Login;
 use crate::cli::{self, Act, Pick, RunKeys};
 use crate::devices::{self, is_cable, outputs};
 use crate::engine::{self, Control, MAX_MICS, MicCfg, Res, Shared};
@@ -20,6 +22,9 @@ use crate::keys::{self, Key};
 use crate::profile::Profile;
 use crate::service::{self, Status};
 use crate::store::Store;
+use crate::ui::{self, HomeView, Tone};
+use crate::wizard;
+use ratatui::{Frame, Terminal, backend::CrosstermBackend};
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,6 +49,8 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 /// Some while the `micmic run` panel owns the screen: its message line.
 static PANEL_MSG: Mutex<Option<String>> = Mutex::new(None);
 static HOOK: Once = Once::new();
+/// ratatui's screen, made anew by `enter`.
+static TERM: Mutex<Option<Terminal<CrosstermBackend<std::io::Stdout>>>> = Mutex::new(None);
 
 /// On a panic, give the terminal back first (once per process). Also used by the
 /// line-by-line keys of `micmic run`, which hold raw mode on their own thread.
@@ -58,13 +65,17 @@ pub fn install_hook() {
 }
 
 /// Take the screen: alternate screen, cursor hidden, raw mode.
-fn enter() -> std::io::Result<()> {
+pub fn enter() -> std::io::Result<()> {
     install_hook();
     crossterm::terminal::enable_raw_mode()?;
     let mut out = std::io::stdout().lock();
     ACTIVE.store(true, Ordering::SeqCst);
     write!(out, "\x1b[?1049h\x1b[?25l\x1b[H\x1b[2J")?;
-    out.flush()
+    out.flush()?;
+    if let Ok(mut t) = TERM.lock() {
+        *t = Some(Terminal::new(CrosstermBackend::new(std::io::stdout()))?);
+    }
+    Ok(())
 }
 
 /// Give the terminal back as it was: raw mode off and the cursor shown always (a
@@ -111,7 +122,7 @@ fn panel_msg() -> String {
     PANEL_MSG.lock().ok().and_then(|m| m.clone()).unwrap_or_default()
 }
 
-fn term_size() -> (usize, usize) {
+pub fn term_size() -> (usize, usize) {
     crossterm::terminal::size()
         .map(|(w, h)| (w as usize, h as usize))
         .unwrap_or((80, 24))
@@ -138,51 +149,35 @@ fn line(style: Style, text: impl Into<String>) -> Line {
     }
 }
 
-fn plain(t: impl Into<String>) -> Line {
+pub fn plain(t: impl Into<String>) -> Line {
     line(Style::Plain, t)
 }
 
-fn dim(t: impl Into<String>) -> Line {
+pub fn dim(t: impl Into<String>) -> Line {
     line(Style::Dim, t)
 }
 
-fn bold(t: impl Into<String>) -> Line {
+pub fn bold(t: impl Into<String>) -> Line {
     line(Style::Bold, t)
 }
 
-/// Draw `lines` from the top, each cut to the width, and clear the rest.
-fn draw(lines: &[Line]) {
-    let (w, h) = term_size();
-    let n = lines.len().min(h);
-    let mut s = String::from("\x1b[H");
-    for (i, l) in lines.iter().take(n).enumerate() {
-        let (a, b) = match l.style {
-            Style::Plain => ("", ""),
-            Style::Bold => ("\x1b[1m", "\x1b[0m"),
-            Style::Dim => ("\x1b[2m", "\x1b[0m"),
-            Style::Selected => ("\x1b[7m", "\x1b[0m"),
-        };
-        s += a;
-        // One column spare, so a full line never wraps.
-        s += &fit(&l.text, w.saturating_sub(1));
-        s += b;
-        s += "\x1b[K";
-        if i + 1 < n {
-            s += "\r\n";
-        }
-    }
-    s += "\x1b[J";
-    let mut out = std::io::stdout().lock();
+/// Draw a frame, unless the screen has been given back.
+pub fn draw_with(frame: impl FnOnce(&mut Frame)) {
+    // Held while drawing (the backend's own writes re-enter it).
+    let _out = std::io::stdout().lock();
     if !ACTIVE.load(Ordering::SeqCst) {
         return;
     }
-    let _ = out.write_all(s.as_bytes());
-    let _ = out.flush();
+    if let Ok(mut t) = TERM.lock()
+        && let Some(t) = t.as_mut()
+    {
+        let _ = t.draw(frame);
+    }
 }
 
-/// At most `w` characters.
-pub fn fit(s: &str, w: usize) -> String {
-    s.chars().take(w).collect()
+/// Draw `lines` from the top, each cut at the edge.
+fn draw(lines: &[Line]) {
+    draw_with(|f| ui::lines(f, lines));
 }
 
 /// `left` and `right` on one line of width `w` (right-aligned when there is room).
@@ -628,7 +623,55 @@ const ROW_HELP: [&str; 4] = [
     "Run micmic in the background every time you log in. Enter switches it.",
 ];
 
-const HOME_KEYS: &str = "↑/↓ move  Enter change  h hear it  t tune my voice  s save & run  x stop  q quit";
+pub const HOME_KEYS: &str = "↑/↓ move  Enter change  s save & run  t tune  h hear  ? help  q quit";
+
+/// The `?` box.
+pub const HELP: &[&str] = &[
+    "↑/↓  choose a setting",
+    "Enter  change it",
+    "s  save and run in the background",
+    "t  tune my voice (the doctor)",
+    "h  hear it on headphones before saving",
+    "x  stop micmic",
+    "c  check that everything is in place",
+    "w  setup again, step by step",
+    "q  quit (micmic keeps running)",
+    "",
+    "Any key closes this.",
+];
+
+/// One line on whether micmic is live and will be after the next login.
+pub fn health(s: Option<&Status>, login: Option<&Login>, now: u64) -> (Tone, String) {
+    let (mut tone, live) = match s {
+        None => (Tone::Bad, "○ Not running".to_string()),
+        Some(s) if !s.waiting.is_empty() => (Tone::Warn, "● Running, waiting for devices".into()),
+        Some(s) => (
+            if s.muted { Tone::Warn } else { Tone::Good },
+            format!(
+                "● Live{}{}",
+                if s.background {
+                    format!(
+                        " in the background ({})",
+                        service::ago(now.saturating_sub(s.started))
+                    )
+                } else {
+                    " in another terminal".into()
+                },
+                if s.muted { ", MUTED" } else { "" }
+            ),
+        ),
+    };
+    let after = match login {
+        Some(Login::On) => "starts at login".to_string(),
+        Some(Login::Off) => "does not start at login".into(),
+        Some(Login::Broken(why)) => {
+            tone = Tone::Bad;
+            format!("will NOT start at login: {why}")
+        }
+        None => "start at login unknown".into(),
+    };
+    (tone, format!("{live} · {after}"))
+}
 
 /// One entry of a picker.
 struct Item {
@@ -646,7 +689,9 @@ struct Home<'a> {
     row: usize,
     msg: String,
     status: Option<Status>,
-    login: Option<bool>,
+    login: Option<Login>,
+    /// The `?` box is open.
+    help: bool,
     picks: Vec<Pick>,
     inputs: Vec<String>,
     outs: Vec<String>,
@@ -668,7 +713,8 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         row: 0,
         msg: String::new(),
         status: None,
-        login: crate::autostart::is_on().ok(),
+        login: None,
+        help: false,
         picks: Vec::new(),
         inputs: Vec::new(),
         outs: Vec::new(),
@@ -676,6 +722,7 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         devices_at: Instant::now(),
         phones: None,
     };
+    let first_run = !store.config_path().exists();
     h.refresh_devices();
     h.load();
     if h.base.mics.is_empty() && h.msg.is_empty() {
@@ -687,12 +734,13 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<()> {
         Ok(false) => {}
         Err(e) => h.msg = format!("Could not update the start-at-login item: {e}"),
     }
-    if let Ok(crate::autostart::Login::Broken(why)) = crate::autostart::state() {
-        h.msg = format!("At login will NOT start micmic: {why}");
-    }
     let guard = Guard;
     enter()?;
-    let r = h.main();
+    let r = if first_run {
+        h.setup().and_then(|()| h.main())
+    } else {
+        h.main()
+    };
     drop(guard);
     match service::status(store) {
         Some(s) => println!(
@@ -711,6 +759,48 @@ impl Home<'_> {
         self.worn = devices::worn(&outs);
         self.outs = outs.into_iter().map(|(n, _)| n).collect();
         self.devices_at = Instant::now();
+        self.login = crate::autostart::state().ok();
+    }
+
+    /// The step-by-step setup, then this screen with what came of it.
+    fn setup(&mut self) -> Res<()> {
+        let r = wizard::run(self.host, self.store);
+        self.refresh_devices();
+        self.load();
+        self.msg = match r {
+            Ok(wizard::End::Done(m)) => m,
+            Ok(wizard::End::Left) => "Setup left. w runs it again.".into(),
+            Err(e) => format!("Setup stopped: {e}"),
+        };
+        Ok(())
+    }
+
+    /// What `micmic check` says, until a key.
+    fn check(&mut self) -> Res<()> {
+        let items = crate::check::report(&crate::check::gather(self.host, self.store));
+        loop {
+            let w = ui::inner(term_size().0);
+            let body = items
+                .iter()
+                .flat_map(|i| {
+                    let style = if i.level == crate::check::Level::Fail {
+                        Style::Bold
+                    } else {
+                        Style::Plain
+                    };
+                    wrap(&i.line(), w, 4).into_iter().map(move |t| line(style, t))
+                })
+                .collect();
+            let p = ui::Panel {
+                title: "micmic check".into(),
+                body,
+                keys: "any key back",
+            };
+            draw_with(|f| ui::panel(f, &p));
+            if keys::wait_for(TICK)?.is_some() {
+                return Ok(());
+            }
+        }
     }
 
     /// Read config.json (and the doctor's ranking) into a fresh draft.
@@ -723,7 +813,8 @@ impl Home<'_> {
                 Control::default()
             }
         };
-        if crate::settle_mics(&mut c, &self.inputs) {
+        // Not on a first run: config.json appears when something is chosen.
+        if crate::settle_mics(&mut c, &self.inputs) && self.store.config_path().exists() {
             let _ = self.store.save_control(&c);
         }
         self.base = c.clone();
@@ -747,57 +838,55 @@ impl Home<'_> {
         }
     }
 
-    fn screen(&self) -> Vec<Line> {
-        let (w, _) = term_size();
-        let mut v = status_lines(self.status.as_ref(), service::now(), w);
-        v.push(plain(""));
+    fn view(&self) -> HomeView {
+        let w = ui::inner(term_size().0);
+        let now = service::now();
         let c = &self.draft;
+        // The signal path: `status_lines` below its title and blank line.
+        let mut path = status_lines(self.status.as_ref(), now, w).split_off(2);
+        if self.status.is_none() {
+            path = wrap(&path[0].text, w, 3).into_iter().map(plain).collect();
+        }
+        for m in c.mics.iter().filter(|m| m.voice) {
+            path.push(dim(format!(
+                "{}'s own profile runs first (pick a profile to run only one)",
+                m.name
+            )));
+        }
         let values = [
             profile_text(self.store, c, &self.picks),
             mic_text(c, &self.inputs),
             output_text(c, &self.outs),
-            match self.login {
-                Some(true) => "On".into(),
-                Some(false) => "Off".into(),
+            match &self.login {
+                Some(Login::On) => "On".into(),
+                Some(Login::Off) => "Off".into(),
+                Some(Login::Broken(_)) => "On, but it will NOT start (Enter fixes it)".into(),
                 None => "Unknown".into(),
             },
         ];
-        for (i, (name, value)) in ROWS.iter().zip(&values).enumerate() {
-            let text = format!("{} {name:<10} {value}", if i == self.row { ">" } else { " " });
-            v.push(if i == self.row {
-                line(Style::Selected, format!("{text:<w$}", w = w.saturating_sub(1)))
-            } else {
-                plain(text)
-            });
-            if i == 0 {
-                for m in c.mics.iter().filter(|m| m.voice) {
-                    v.push(dim(format!(
-                        "             + {}'s own profile runs first (pick a profile to run only one)",
-                        m.name
-                    )));
-                }
-            }
+        let mut about = ROW_HELP[self.row].to_string();
+        if self.row == 0
+            && c.voice
+            && let Some(p) = self.picks.iter().find(|p| p.id == c.profile)
+        {
+            about = format!("{}: {} {about}", p.name, p.description);
         }
-        v.extend(
-            wrap(ROW_HELP[self.row], w.saturating_sub(3), 2)
-                .into_iter()
-                .map(|l| dim(format!("  {l}"))),
-        );
-        v.push(plain(""));
-        v.extend(hints(HOME_KEYS, w.saturating_sub(1)).into_iter().map(dim));
-        if self.dirty() {
-            v.push(bold("Unsaved changes: s saves them, and callers get them."));
+        HomeView {
+            health: health(self.status.as_ref(), self.login.as_ref(), now),
+            path,
+            rows: ROWS.into_iter().zip(values).collect(),
+            cur: self.row,
+            about,
+            keys: HOME_KEYS,
+            dirty: self.dirty(),
+            msg: self.msg.clone(),
+            help: self.help.then_some(HELP),
         }
-        v.extend(
-            wrap(&self.msg, w.saturating_sub(1), MSG_LINES)
-                .into_iter()
-                .map(plain),
-        );
-        v
     }
 
     fn show(&self) {
-        draw(&self.screen());
+        let v = self.view();
+        draw_with(|f| ui::home(f, &v));
     }
 
     /// Show `msg` at once (before something slow).
@@ -813,7 +902,17 @@ impl Home<'_> {
             let Some(k) = keys::wait_for(TICK)? else {
                 continue;
             };
+            if std::mem::take(&mut self.help) {
+                continue;
+            }
             match k {
+                Key::Char('?') => self.help = true,
+                Key::Char('c') => self.check()?,
+                Key::Char('w') => {
+                    if self.settle_first("Set up with unsaved changes?")? {
+                        self.setup()?;
+                    }
+                }
                 Key::Up => self.row = (self.row + ROWS.len() - 1) % ROWS.len(),
                 Key::Down => self.row = (self.row + 1) % ROWS.len(),
                 Key::Enter | Key::Right => self.change()?,
@@ -1048,7 +1147,7 @@ impl Home<'_> {
     }
 
     fn toggle_login(&mut self) {
-        let on = !self.login.unwrap_or(false);
+        let on = self.login != Some(Login::On);
         self.say_now(if on {
             "Turning start at login on…"
         } else {
@@ -1079,15 +1178,19 @@ impl Home<'_> {
                 Err(e) => format!("Could not turn start at login off: {e}"),
             }
         };
-        self.login = crate::autostart::is_on().ok();
+        self.login = crate::autostart::state().ok();
     }
 
     /// Write the draft, then make sure the background micmic runs with it. False when
     /// nothing could be saved (the message says why).
     fn save(&mut self) -> bool {
-        let saved = self
-            .store
-            .read_control()
+        // Without a config.json yet, what the draft started from is what there is.
+        let disk = if self.store.config_path().exists() {
+            self.store.read_control()
+        } else {
+            Ok(self.base.clone())
+        };
+        let saved = disk
             .map(|disk| merge(&disk, &self.base, &self.draft))
             .and_then(|m| self.store.save_control(&m).map(|()| m));
         let merged = match saved {
@@ -1138,7 +1241,7 @@ impl Home<'_> {
         self.msg = match service::stop(self.store) {
             Ok(true) => {
                 let mut m = "Stopped: callers get nothing from micmic now. s starts it again.".to_string();
-                if self.login == Some(true) {
+                if self.login == Some(Login::On) {
                     m += " It also starts at your next login.";
                 }
                 m
@@ -1148,15 +1251,26 @@ impl Home<'_> {
         };
     }
 
+    /// Before something that reads config.json: save or drop the draft. False: don't.
+    fn settle_first(&mut self, question: &str) -> Res<bool> {
+        if !self.dirty() {
+            return Ok(true);
+        }
+        let question = format!("{question}  s save them first   d discard them   Esc back");
+        Ok(match self.ask(&question)? {
+            Answer::Save => self.save(),
+            Answer::Discard => {
+                self.draft = self.base.clone();
+                true
+            }
+            Answer::Back => false,
+        })
+    }
+
     /// The doctor for the mixed mic, on the normal screen, then back here.
     fn tune(&mut self) -> Res<()> {
-        if self.dirty() {
-            match self.ask("Tune with unsaved changes?  s save them first   d discard them   Esc back")? {
-                Answer::Save if !self.save() => return Ok(()),
-                Answer::Save => {}
-                Answer::Discard => self.draft = self.base.clone(),
-                Answer::Back => return Ok(()),
-            }
+        if !self.settle_first("Tune with unsaved changes?")? {
+            return Ok(());
         }
         let before = self.store.load_control();
         restore();
@@ -1383,6 +1497,7 @@ pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut no
         return;
     };
     if enter().is_err() {
+        restore();
         return;
     }
     if let Ok(mut m) = PANEL_MSG.lock() {
@@ -1774,7 +1889,6 @@ mod tests {
         assert_eq!(window(29, 30, 10), 20..30);
         assert!(window(29, 30, 10).contains(&29));
         assert_eq!(window(3, 30, 0), 3..4);
-        assert_eq!(fit("abcdef", 3), "abc");
         assert_eq!(spread("a", "b", 10), "a       b", "one column spare");
         assert_eq!(spread("long", "text", 4), "long   text");
         assert_eq!(wrap("one two three four", 10, 9), ["one two", "three four"]);
@@ -1848,6 +1962,32 @@ mod tests {
         put_mic(&mut c, Some("Built-in Microphone")).unwrap();
         assert_eq!(mic_text(&c, &real), "Built-in Microphone (not connected)");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn health_says_live_and_login() {
+        let on = Login::On;
+        let (tone, text) = health(None, Some(&on), 0);
+        assert_eq!(
+            (tone, text.as_str()),
+            (Tone::Bad, "○ Not running · starts at login")
+        );
+        let mut s = Status {
+            started: 100,
+            background: true,
+            ..Default::default()
+        };
+        let (tone, text) = health(Some(&s), Some(&Login::Off), 160);
+        assert_eq!(tone, Tone::Good);
+        assert_eq!(text, "● Live in the background (1 min) · does not start at login");
+        let broken = Login::Broken("moved".into());
+        let (tone, text) = health(Some(&s), Some(&broken), 160);
+        assert_eq!(tone, Tone::Bad);
+        assert!(text.ends_with("will NOT start at login: moved"));
+        s.muted = true;
+        assert!(health(Some(&s), None, 160).1.contains("MUTED"));
+        s.waiting = "no mic".into();
+        assert!(health(Some(&s), None, 160).1.contains("waiting for devices"));
     }
 
     #[test]

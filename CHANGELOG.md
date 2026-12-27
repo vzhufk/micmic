@@ -39,6 +39,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - Linux: the output micmic plays into is labelled "MicMic-internal", so it is not mistaken for a speaker to pick.
 - `micmic check` right after `micmic start` no longer reports a silent mic before the first sound has arrived.
 - `install.sh` names the file a release does not have, instead of failing later with a copy or download error.
+
 ### Changed
 - The `.deb` installs `pulseaudio-utils`, which micmic needs to create its virtual mic.
 
@@ -82,6 +83,7 @@ First stable release. micmic is now a terminal-only tool.
 - `profile delete` asks first (`--force` skips; required without a terminal), and `profile export --out` needs `--force` to replace a file.
 - Key hints and long notes wrap on narrow windows instead of being cut off.
 - `show --mic` no longer writes config.json.
+
 
 ### Changed
 - Mics at a different sample rate than the output are resampled with an anti-alias filter (windowed sinc) instead of linear interpolation.

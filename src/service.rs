@@ -82,6 +82,9 @@ pub struct Status {
     pub out_db: f32,
     pub bypass: bool,
     pub muted: bool,
+    /// Gaps filled with silence and backlogs thrown away since the run started.
+    pub underruns: u64,
+    pub skips: u64,
 }
 
 pub fn now() -> u64 {
@@ -336,6 +339,8 @@ impl Heartbeat {
             out_db,
             bypass: c.bypass,
             muted: !shared.playback.load(Ordering::Relaxed),
+            underruns: shared.underruns.load(Ordering::Relaxed),
+            skips: shared.skips.load(Ordering::Relaxed),
         }
     }
 }
@@ -581,6 +586,24 @@ pub fn stop_cmd(store: &Store) -> Res<()> {
     Ok(())
 }
 
+/// Lost or missing sound, in words; nothing when there was none.
+fn glitch_lines(s: &Status) -> Vec<String> {
+    let mut v = Vec::new();
+    if s.underruns > 0 {
+        v.push(format!(
+            "  Gaps:     {} (a mic's sound came late, silence filled in)",
+            s.underruns
+        ));
+    }
+    if s.skips > 0 {
+        v.push(format!(
+            "  Skips:    {} (a mic ran ahead, some sound dropped to keep the delay short)",
+            s.skips
+        ));
+    }
+    v
+}
+
 /// Print the status; true when micmic runs.
 pub fn status_cmd(store: &Store) -> bool {
     crate::autostart::refresh_say(store);
@@ -636,6 +659,9 @@ pub fn status_cmd(store: &Store) -> bool {
     }
     if s.waiting.is_empty() {
         println!("  Levels:   in {:.0} dBFS, out {:.0} dBFS", s.in_db, s.out_db);
+    }
+    for l in glitch_lines(&s) {
+        println!("{l}");
     }
     if s.bypass {
         println!("  Bypass:   on, callers hear the raw mic (`micmic bypass off`)");
@@ -817,6 +843,19 @@ mod tests {
         );
         s.waiting = "no mic selected".into();
         assert!(line(&s).contains("waiting for devices: no mic selected"));
+    }
+
+    #[test]
+    fn gaps_and_skips_show_only_when_there_were_some() {
+        // A status written before the counters existed.
+        let mut s: Status = serde_json::from_str(r#"{"pid":1,"muted":false}"#).unwrap();
+        assert!(glitch_lines(&s).is_empty());
+        s.skips = 3;
+        let v = glitch_lines(&s);
+        assert_eq!(v.len(), 1);
+        assert!(v[0].starts_with("  Skips:    3 "));
+        s.underruns = 2;
+        assert_eq!(glitch_lines(&s).len(), 2);
     }
 
     #[test]

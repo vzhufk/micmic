@@ -279,6 +279,10 @@ pub fn mic_lines(mics: &[String], levels: &[f32], cur: usize, note: &str, w: usi
         v.push(item(i + 1, format!("{name:<name_w$} {full}{empty} {word}")));
     }
     v.push(plain(""));
+    if let Some(m) = mics.iter().find(|m| crate::devices::is_software_mic(m)) {
+        let text = format!("{m} already processes your voice: pick your real mic.");
+        v.extend(body(&text, Style::Dim, w));
+    }
     v.extend(body(note, Style::Dim, w));
     v
 }
@@ -351,7 +355,18 @@ pub fn done_page(r: &Result<String, String>, login: bool, cur: usize, w: usize) 
         right: "setup".into(),
         title: title.into(),
         tone: Some(tone),
-        body: done_lines(r, login, w).into_iter().map(Part::Text).collect(),
+        body: done_lines(r, login, w)
+            .into_iter()
+            .chain(
+                crate::autostart::caveat()
+                    .filter(|_| login && r.is_ok())
+                    .into_iter()
+                    .flat_map(|(why, fix)| {
+                        body(&format!("But {why}. To fix: {fix}."), Style::Warn, w).collect::<Vec<_>>()
+                    }),
+            )
+            .map(Part::Text)
+            .collect(),
         buttons,
         cur,
         keys,

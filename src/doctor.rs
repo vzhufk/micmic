@@ -506,6 +506,7 @@ fn level_check(devs: &[MicDev]) -> Res<bool> {
     let raw = keys::Raw::on()?;
     let mut recent: Vec<Level> = Vec::new();
     let mut quit = false;
+    let mut said = String::new();
     engine::record(devs, 120.0, SR, |_, levels| {
         let l = levels.iter().fold(
             Level {
@@ -523,13 +524,22 @@ fn level_check(devs: &[MicDev]) -> Res<bool> {
         }
         let rms = recent.iter().map(|l| l.rms_db).fold(-120.0, f32::max);
         let peak = recent.iter().map(|l| l.peak_db).fold(-120.0, f32::max);
-        print!(
-            "\r\x1b[2K  {}  {:>4.0} dB  {}",
-            bar(l.rms_db, 24),
-            l.rms_db.max(-99.0),
-            verdict(rms, peak)
-        );
-        let _ = std::io::stdout().flush();
+        if crate::plain::on() {
+            // Say the verdict only when it changes.
+            let now = verdict(rms, peak).to_string();
+            if now != said {
+                keys::say(&format!("  {now}"));
+                said = now;
+            }
+        } else {
+            print!(
+                "\r\x1b[2K  {}  {:>4.0} dB  {}",
+                bar(l.rms_db, 24),
+                l.rms_db.max(-99.0),
+                verdict(rms, peak)
+            );
+            let _ = std::io::stdout().flush();
+        }
         match keys::poll() {
             Some(Key::Space | Key::Enter) => false,
             Some(Key::Quit | Key::Char('q')) => {
@@ -837,18 +847,30 @@ fn record_line(devs: &[MicDev], takes: &mut Takes, label: &str, soft: bool, back
 fn capture(devs: &[MicDev], max_secs: f32, floor: Option<f32>) -> Res<Clip> {
     let raw = keys::Raw::on()?;
     let (mut pause, mut last) = (LineStop::default(), 0.0f32);
+    let plain = crate::plain::on();
+    if plain {
+        keys::say(if floor.is_some() {
+            "    Recording. Space stops."
+        } else {
+            "    Silence, please..."
+        });
+    }
     let clip = engine::record(devs, max_secs, SR, |at, levels| {
         let dt = at - last;
         last = at;
         let l = levels.iter().map(|l| l.rms_db).fold(-120.0f32, f32::max);
         let Some(f) = floor else {
-            print!("\r\x1b[2K    [{}] {at:>4.1} s   silence...", bar(l, 16));
-            let _ = std::io::stdout().flush();
+            if !plain {
+                print!("\r\x1b[2K    [{}] {at:>4.1} s   silence...", bar(l, 16));
+                let _ = std::io::stdout().flush();
+            }
             return true;
         };
         let done = pause.tick(l, f, dt);
-        print!("\r\x1b[2K    REC [{}] {at:>4.1} s   Space: stop", bar(l, 16));
-        let _ = std::io::stdout().flush();
+        if !plain {
+            print!("\r\x1b[2K    REC [{}] {at:>4.1} s   Space: stop", bar(l, 16));
+            let _ = std::io::stdout().flush();
+        }
         let stop = matches!(keys::poll(), Some(Key::Space | Key::Enter | Key::Quit));
         !(stop || done)
     });

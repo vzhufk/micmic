@@ -694,6 +694,9 @@ pub fn health(s: Option<&Status>, login: Option<&Login>, now: u64) -> (Tone, Str
         ),
     };
     let after = match login {
+        Some(Login::On) if crate::autostart::caveat().is_some() => {
+            "may not start at login (check says why)".to_string()
+        }
         Some(Login::On) => "starts at login".to_string(),
         Some(Login::Off) => "does not start at login".into(),
         Some(Login::Broken(why)) => {
@@ -1063,6 +1066,9 @@ impl Home<'_> {
             mic_text(c, &self.inputs),
             output_text(c, &self.outs, &self.names),
             match &self.login {
+                Some(Login::On) if crate::autostart::caveat().is_some() => {
+                    "On, but may not start (Check says why)".into()
+                }
                 Some(Login::On) => "On".into(),
                 Some(Login::Off) => "Off".into(),
                 Some(Login::Broken(_)) => "On, but it will NOT start (Enter fixes it)".into(),

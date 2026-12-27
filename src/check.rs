@@ -8,6 +8,9 @@ use crate::engine::{Control, Res};
 use crate::service::{self, Status};
 use crate::store::Store;
 
+/// How long after its start a silent mic is not yet held against a run, in seconds.
+const SETTLE_S: u64 = 3;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Level {
     Ok,
@@ -53,6 +56,7 @@ pub struct Facts {
 /// Linux: does `pactl` reach a sound server? False elsewhere.
 pub fn pactl_works() -> bool {
     cfg!(target_os = "linux")
+        && crate::simulated().is_none()
         && std::process::Command::new("pactl")
             .arg("info")
             .output()
@@ -66,7 +70,21 @@ pub fn gather(host: &cpal::Host, store: &Store) -> Facts {
         outputs: devices::outputs(host).into_iter().map(|(n, _)| n).collect(),
         pactl: pactl_works(),
         login: crate::autostart::state().map_err(|e| e.to_string()),
-        status: service::status(store),
+        status: settled(store),
+    }
+}
+
+/// The running micmic's status. A run that has just started writes its first one
+/// before any sound has arrived, so give it `SETTLE_S` before calling its mic silent.
+fn settled(store: &Store) -> Option<Status> {
+    loop {
+        let s = service::status(store)?;
+        let early =
+            s.waiting.is_empty() && s.in_db <= -99.0 && service::now().saturating_sub(s.started) < SETTLE_S;
+        if !early {
+            return Some(s);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 

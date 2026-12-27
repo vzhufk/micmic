@@ -39,7 +39,8 @@ sha256() {
 
 # get SUFFIX: fetch and verify the release file ending in SUFFIX; its name is in $file.
 get() {
-  line=$(grep -- "$1\$" "$work/SHA256SUMS" | head -1) || die "this release has no $1 file"
+  line=$(grep -- "$1\$" "$work/SHA256SUMS" | head -1)
+  [ -n "$line" ] || die "this release has no $1 file"
   file=${line##* }
   file=${file#\*}
   fetch "$file"

@@ -218,7 +218,7 @@ Settings live in `~/.config/micmic/` (`%APPDATA%\micmic\` on Windows): `config.j
 
 ## Limits
 - Overlay mode makes up for the delay of each mic's own noise suppression, but not for the distance between mics or the devices' own buffering: set `delay_ms` by hand.
-- `cargo test` covers the DSP, mixing, analysis and the CLI, not the live audio streams.
+- `cargo test` runs every command and screen against a simulated computer, never real audio devices or login items. What that leaves to check by hand is in [docs/TESTING.md](docs/TESTING.md).
 - Built and tested by hand on macOS. Windows and Linux are built and unit-tested in CI; the Linux virtual mic and `autostart` on Windows and Linux have not been tried by hand yet.
 - The doctor compares your voice with an average speech spectrum; mic, distance and room colour it. It has been checked on test signals more than on real voices so far: trust your ears, and use `l` before `a`.
 

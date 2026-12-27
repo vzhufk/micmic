@@ -22,6 +22,15 @@ const VIRTUAL: [&str; 10] = [
     "aggregate",
 ];
 
+/// The system's audio (in the end-to-end tests, the simulated one).
+pub fn host() -> Host {
+    #[cfg(debug_assertions)]
+    if let Some(h) = crate::sim::host() {
+        return h;
+    }
+    cpal::default_host()
+}
+
 pub fn name_of(d: &Device) -> String {
     d.description()
         .map(|x| plain(x.to_string()))

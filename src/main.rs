@@ -17,6 +17,8 @@ mod options;
 mod picker;
 mod profile;
 mod service;
+#[cfg(debug_assertions)]
+mod sim;
 mod store;
 mod take;
 mod ui;
@@ -62,6 +64,15 @@ mod alloc_count {
     pub fn get() -> usize {
         COUNT.with(|c| c.get())
     }
+}
+
+/// The folder of the simulated computer of the end-to-end tests (`sim`), if one is in
+/// use. Always `None` in a release build.
+pub fn simulated() -> Option<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    return sim::dir();
+    #[cfg(not(debug_assertions))]
+    None
 }
 
 use clap::{Parser, Subcommand};
@@ -216,7 +227,7 @@ fn main() {
 }
 
 fn real_main() -> Res<()> {
-    let host = cpal::default_host();
+    let host = devices::host();
     let store = Store::default_location();
     let cmd = Cli::parse().cmd;
     // Before anything lists devices: make the virtual mic (it may offer an install,

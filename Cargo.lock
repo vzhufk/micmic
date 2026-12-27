@@ -705,6 +705,7 @@ dependencies = [
  "clap",
  "cpal",
  "crossterm",
+ "libc",
  "nnnoiseless",
  "ratatui",
  "ringbuf",

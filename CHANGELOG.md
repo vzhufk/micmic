@@ -11,8 +11,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 - The home screen is redrawn with ratatui: a health line, the signal path, the settings and `?` help.
 - One-command install scripts: `scripts/install.sh` (macOS, Linux) and `scripts/install.ps1` (Windows, with VB-CABLE). They check SHA-256 sums.
 - `micmic status` counts gaps and skips in the mics' sound.
+- Plain mode for screen readers: `micmic --plain` or `MICMIC_PLAIN=1` gives numbered menus and ordinary lines for the home screen and setup, with levels in words.
+- The setup's tune and start-at-login steps have a Back button.
 
 ### Fixed
+- Short windows (40x15): every action on the home screen stays in view, and long boxes scroll with ↑/↓ instead of being cut off.
 - Windows: start at login no longer leaves a console window that ends micmic when closed.
 - Windows: `micmic autostart on` switches the item on again if it was switched off in Task Manager.
 - `micmic autostart`, `micmic status` and the home screen say when the login item will not start micmic (switched off, or the program moved).

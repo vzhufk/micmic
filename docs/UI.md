@@ -3,6 +3,8 @@
 ## Rules
 - **One picture of the path.** you → micmic → call app. A broken arrow (`─x─`) means nothing gets through.
 - **Arrows, Enter and Esc do everything.** Letters are shortcuts: they are dead on Cyrillic, Arabic, Greek or Hebrew layouts. `›` marks the highlight.
+- **Plain mode** (`--plain`, `MICMIC_PLAIN`): numbered menus and lines instead of screens, for screen readers.
+- **Short windows:** the header and blank lines go; a box that still does not fit scrolls with ↑/↓.
 - **Never colour alone.** State has a word or a mark (`●`/`○`, `✓`/`!`/`✗`, `good`/`quiet`/`too loud`, `──>`/`─x─`).
 - **The terminal's own colours.** Only its named green, yellow, red and cyan, never a background, so light and dark themes both work. `NO_COLOR` drops them.
 - **One shape.** Header, one card, buttons, message, keys. Home adds the settings between card and buttons.

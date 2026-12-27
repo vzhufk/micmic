@@ -69,6 +69,28 @@ fn setup_waits_for_a_driver_and_can_be_left_and_run_again() {
 }
 
 #[test]
+fn setup_steps_go_back() {
+    let s = Sandbox::new("back");
+    let mut t = Term::start(&s, &[]);
+    t.expect("2 of 4");
+    t.send(ENTER);
+    t.expect("3 of 4");
+    t.send("s");
+    t.expect("4 of 4");
+    t.send("b");
+    t.expect("Step 3 of 4: Your voice");
+    // With arrows: the third button.
+    t.send(RIGHT);
+    t.send(RIGHT);
+    t.send(ENTER);
+    t.expect("Step 2 of 4: Your mic");
+    t.send(ESC);
+    t.expect("Setup left.");
+    t.send("q");
+    t.ends_restored();
+}
+
+#[test]
 fn setup_says_not_done_when_callers_would_hear_nothing() {
     let s = Sandbox::new("notdone");
     s.hears(MIC_A, &[0.0; 480]);
@@ -387,4 +409,41 @@ fn the_doctor_turns_back_a_silent_line_and_quitting_changes_nothing() {
     t.send("q");
     t.ends_restored();
     assert_eq!(s.config()["settings"], before);
+}
+
+/// Plain mode is lines in and lines out: typed numbers, no screen taken over.
+#[test]
+fn plain_mode_sets_up_and_runs_the_home_menu() {
+    let s = Sandbox::new("plain");
+    let mut t = Term::start(&s, &["--plain"]);
+    t.expect("Step 2 of 4: Your mic");
+    t.send("\r");
+    t.expect("1. Automatic (recommended)");
+    t.expect(&format!("{MIC_A}, level good"));
+    t.send("2\r");
+    t.expect("Step 3 of 4: Your voice");
+    t.send("2\r");
+    t.expect("Step 4 of 4: Start at login");
+    // Back, and forward again.
+    t.send("3\r");
+    t.expect_nth("Step 3 of 4", 2);
+    t.send("2\r");
+    t.expect_nth("Step 4 of 4", 2);
+    t.send("1\r");
+    t.expect("Done, pick \"BlackHole Sim\"");
+    t.expect("Live in the background");
+    t.expect("1. Profile:");
+    // Mute, then check, then the mic list.
+    t.send("8\r");
+    t.expect("Muted: callers hear silence");
+    t.send("10\r");
+    t.expect("Virtual mic");
+    t.send("2\r");
+    t.expect("Mic: which one micmic reads");
+    t.send("0\r");
+    t.send("0\r");
+    let out = t.ends_restored();
+    assert_eq!(s.config()["muted"], true);
+    assert_eq!(s.config()["auto"], false);
+    assert!(!out.contains('\x1b'), "nothing redrawn");
 }

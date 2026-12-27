@@ -59,7 +59,7 @@ A virtual mic has two ends: micmic plays into one, your call app records from th
 | Linux | **MicMic** (mic), **MicMic-internal** (speaker) and its monitor | nothing | micmic plays into **MicMic-internal**, and every sink has a monitor. They last until the sound server restarts |
 
 ### First run
-Open a new terminal and type `micmic`. The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
+Open a new terminal and type `micmic`. The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). The tune and login steps have a **Back** button (`b`). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
 
 ### From source
 Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers.
@@ -118,7 +118,9 @@ Type `micmic` in a terminal. The home screen is the main way to use it:
 
  ↑/↓ move  ←/→ buttons  Enter choose  Esc quit  ? help
 ```
-The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. Everything works with the arrows, Enter and Esc alone, so any keyboard layout will do: ↑/↓ walk the settings and the buttons, ←/→ walk along the buttons. Each button also has a letter (`?` lists them); **Check** (`c`) runs the same check as `micmic check`, **Setup** (`w`) the first-time setup again, **Mute** (`m`) silences you for callers. Set `NO_COLOR` for no colour.
+The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. Everything works with the arrows, Enter and Esc alone, so any keyboard layout will do: ↑/↓ walk the settings and the buttons, ←/→ walk along the buttons. Each button also has a letter (`?` lists them); **Check** (`c`) runs the same check as `micmic check`, **Setup** (`w`) the first-time setup again, **Mute** (`m`) silences you for callers. Set `NO_COLOR` for no colour. A window too short for a screen (40x15 works) drops the header and blank lines; "↑/↓ more" on a box means the arrows scroll it.
+
+**Screen reader or plain terminal:** `micmic --plain` (or set `MICMIC_PLAIN=1` once in your shell or system settings, to have it every time) replaces the screen with numbered menus and ordinary lines: nothing is redrawn, levels are said in words (silent, quiet, good, too loud), and you type a number and press Enter. It covers the home screen, the first-time setup and listening on headphones; `micmic run` prints lines, as with `--quiet`. The tune step still draws its own level meter.
 
 1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
 2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).

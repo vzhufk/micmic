@@ -15,6 +15,7 @@ mod linux_mic;
 mod mac_mic;
 mod options;
 mod picker;
+mod plain;
 mod profile;
 mod service;
 #[cfg(debug_assertions)]
@@ -92,6 +93,10 @@ use store::Store;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
+    /// For screen readers: numbered menus and plain lines, nothing redrawn, levels
+    /// in words. Setting MICMIC_PLAIN=1 does the same every time.
+    #[arg(long, global = true)]
+    plain: bool,
     #[command(subcommand)]
     cmd: Option<Cmd>,
 }
@@ -229,7 +234,8 @@ fn main() {
 fn real_main() -> Res<()> {
     let host = devices::host();
     let store = Store::default_location();
-    let cmd = Cli::parse().cmd;
+    let Cli { plain, cmd } = Cli::parse();
+    plain::init(plain);
     // Before anything lists devices: make the virtual mic (it may offer an install,
     // so before a screen takes over the terminal).
     #[cfg(target_os = "macos")]
@@ -245,7 +251,8 @@ fn real_main() -> Res<()> {
         }
     }
     let Some(cmd) = cmd else {
-        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+        // Plain menus are lines in and lines out, so they need no terminal.
+        if plain::on() || (std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
             return home::run(&host, &store);
         }
         use clap::CommandFactory;
@@ -419,6 +426,7 @@ fn real_main() -> Res<()> {
             let tty_in = std::io::stdin().is_terminal();
             let tty_out = std::io::stdout().is_terminal();
             // In a terminal: the panel, redrawn in place. Else (or --quiet) lines.
+            let quiet = quiet || plain::on();
             let panel = !background && !quiet && tty_in && tty_out;
             // What to say before running: printed, or on the panel (which shows
             // where the sound goes on its own), or to the log.

@@ -11,6 +11,7 @@ use crate::devices::{self, is_cable};
 use crate::engine::{self, Control, Res};
 use crate::home::{self, Line, Style, bold, plain, selected, wrap};
 use crate::keys::{self, Key};
+use crate::plain as lines;
 use crate::service::{self, Status};
 use crate::store::Store;
 use crate::ui::{self, Button, Page, Part, Signal, Tone, button};
@@ -69,8 +70,8 @@ impl Step {
         match self {
             Step::Driver => "←/→ choose  Enter press  Esc leave setup",
             Step::Mic => "↑/↓ choose  Enter next  Esc leave setup",
-            Step::Tune => "←/→ choose  Enter press  s skip  Esc leave setup",
-            Step::Login => "←/→ choose  Enter press  y yes  n no  Esc leave setup",
+            Step::Tune => "←/→ choose  Enter press  s skip  b back  Esc leave setup",
+            Step::Login => "←/→ choose  Enter press  y yes  n no  b back  Esc leave setup",
         }
     }
 
@@ -79,8 +80,16 @@ impl Step {
         match self {
             Step::Driver => vec![button("Check again", None), button("Leave setup", None)],
             Step::Mic => Vec::new(),
-            Step::Tune => vec![button("Tune now", None), button("Skip for now", Some('s'))],
-            Step::Login => vec![button("Yes, start at login", Some('y')), button("No", Some('n'))],
+            Step::Tune => vec![
+                button("Tune now", None),
+                button("Skip for now", Some('s')),
+                button("Back", Some('b')),
+            ],
+            Step::Login => vec![
+                button("Yes, start at login", Some('y')),
+                button("No", Some('n')),
+                button("Back", Some('b')),
+            ],
         }
     }
 }
@@ -90,6 +99,8 @@ impl Step {
 pub enum Press {
     Stay,
     Leave,
+    /// Tune, start at login: to the step before.
+    Back,
     /// Driver: look again.
     Recheck,
     /// Mic: move the highlight to.
@@ -115,6 +126,8 @@ pub fn press(step: Step, k: Key, cur: usize, len: usize) -> Press {
         (Step::Driver, _) if chosen && cur == 0 => Press::Recheck,
         (Step::Driver, _) if chosen => Press::Leave,
         (Step::Mic, _) if chosen => Press::Take(cur),
+        (Step::Tune | Step::Login, Key::Char('b')) => Press::Back,
+        (Step::Tune | Step::Login, _) if chosen && cur == 2 => Press::Back,
         (Step::Tune, Key::Char('y')) => Press::Tune,
         (Step::Tune, Key::Char('s' | 'n')) => Press::SkipTune,
         (Step::Tune, _) if chosen && cur == 0 => Press::Tune,
@@ -363,36 +376,91 @@ pub fn run(host: &cpal::Host, store: &Store) -> Res<End> {
     if !is_cable(&c.out) {
         c.out.clear();
     }
-    if !mic(host, &mut c)? {
-        return Ok(End::Left);
-    }
-    let mut cur = 0;
+    let mut step = Step::Mic;
     loop {
-        home::show_page(&tune_page(cur, width()));
-        let Some(k) = key()? else { continue };
-        match press(Step::Tune, k, cur, 2) {
-            Press::Move(to) => cur = to,
-            Press::Tune => {
-                tune(host, store, &mut c)?;
-                break;
+        step = match step {
+            Step::Driver | Step::Mic => {
+                let picked = if lines::on() {
+                    mic_plain(host, &mut c)?
+                } else {
+                    mic(host, &mut c)?
+                };
+                if !picked {
+                    return Ok(End::Left);
+                }
+                Step::Tune
             }
-            Press::SkipTune => break,
-            Press::Leave => return Ok(End::Left),
-            _ => {}
-        }
+            Step::Tune => match ask(Step::Tune)? {
+                Press::Tune => {
+                    tune(host, store, &mut c)?;
+                    Step::Login
+                }
+                Press::SkipTune => Step::Login,
+                Press::Back => Step::Mic,
+                _ => return Ok(End::Left),
+            },
+            Step::Login => match ask(Step::Login)? {
+                Press::Finish(login) => return finish(store, &c, login),
+                Press::Back => Step::Tune,
+                _ => return Ok(End::Left),
+            },
+        };
     }
-    let mut cur = 0;
-    let login = loop {
-        home::show_page(&login_page(cur, width()));
-        let Some(k) = key()? else { continue };
-        match press(Step::Login, k, cur, 2) {
-            Press::Move(to) => cur = to,
-            Press::Finish(login) => break login,
-            Press::Leave => return Ok(End::Left),
-            _ => {}
+}
+
+/// The tune or login step, until it is answered.
+fn ask(step: Step) -> Res<Press> {
+    let page = |cur| {
+        let w = width();
+        if step == Step::Tune {
+            tune_page(cur, w)
+        } else {
+            login_page(cur, w)
         }
     };
-    finish(store, &c, login)
+    if lines::on() {
+        say(&page(0));
+        let items: Vec<String> = step.buttons().into_iter().map(|b| b.label).collect();
+        // The buttons are the menu; "Back" is its last entry.
+        return Ok(match lines::menu(&items, "Leave setup", Some(0)) {
+            Some(i) => press(step, Key::Enter, i, items.len()),
+            None => Press::Leave,
+        });
+    }
+    let (mut cur, mut scroll) = (0, 0);
+    loop {
+        let mut p = page(cur);
+        p.scroll = scroll;
+        let max = overflow(&p);
+        home::show_page(&p);
+        let Some(k) = key()? else { continue };
+        if ui::scrolled(k, &mut scroll, max) {
+            continue;
+        }
+        match press(step, k, cur, 3) {
+            Press::Move(to) => cur = to,
+            Press::Stay => {}
+            answer => return Ok(answer),
+        }
+    }
+}
+
+fn overflow(p: &Page) -> usize {
+    let (w, h) = home::term_size();
+    ui::overflow(p, w, h)
+}
+
+/// A step's page as lines (`lines`): its title and words, not the progress marks.
+fn say(p: &Page) {
+    println!("\n{}", p.title);
+    let text = p.body.iter().filter_map(|part| match part {
+        Part::Text(l) if !l.text.is_empty() => Some(l.text.as_str()),
+        _ => None,
+    });
+    // A step's first line is the track of marks.
+    for l in text.skip(usize::from(p.title.starts_with("Step "))) {
+        println!("{l}");
+    }
 }
 
 /// Step 1: a virtual mic to write to, with the fix when there is none.
@@ -405,10 +473,24 @@ fn driver(host: &cpal::Host) -> Res<bool> {
         check::driver_ok(&outs, pactl || check::pactl_works())
     };
     let mut ok = look();
-    let (mut again, mut cur) = (false, 0);
+    let (mut again, mut cur, mut scroll) = (false, 0, 0);
     while !ok {
-        home::show_page(&driver_page(again, cur, width()));
+        if lines::on() {
+            say(&driver_page(again, 0, width()));
+            if lines::menu(&["Check again".into()], "Leave setup", Some(0)).is_none() {
+                return Ok(false);
+            }
+            (ok, again) = (look(), true);
+            continue;
+        }
+        let mut p = driver_page(again, cur, width());
+        p.scroll = scroll;
+        let max = overflow(&p);
+        home::show_page(&p);
         let Some(k) = key()? else { continue };
+        if ui::scrolled(k, &mut scroll, max) {
+            continue;
+        }
         match press(Step::Driver, k, cur, 2) {
             Press::Move(to) => cur = to,
             Press::Recheck => {
@@ -506,11 +588,60 @@ fn mic(host: &cpal::Host, c: &mut Control) -> Res<bool> {
     }
 }
 
+/// Step 2 in plain mode: listen for a few seconds, then say each mic's level.
+fn mic_plain(host: &cpal::Host, c: &mut Control) -> Res<bool> {
+    loop {
+        let mut all = c.clone();
+        all.mics = crate::reselect(&c.mics, &crate::real_inputs(host));
+        let (devs, _) = crate::mic_devs(host, &all);
+        let names: Vec<String> = devs.iter().map(|d| d.name.clone()).collect();
+        println!("\n{}", Step::Mic.title());
+        println!("Press Enter, then talk for 3 seconds as you do on calls.");
+        if lines::read("Enter to listen, q to leave setup").is_none_or(|l| l == "q") {
+            return Ok(false);
+        }
+        let mut loudest = vec![f32::NEG_INFINITY; names.len()];
+        let heard = if devs.is_empty() {
+            Err("No mic is connected. Plug one in.".into())
+        } else {
+            engine::record(&devs, 3.0, 48_000, |_, levels| {
+                for (max, l) in loudest.iter_mut().zip(levels) {
+                    *max = max.max(l.rms_db);
+                }
+                true
+            })
+            .map(|_| ())
+        };
+        if let Err(e) = heard {
+            println!("{e}");
+        }
+        let mut items = vec!["Automatic (recommended)".to_string()];
+        items.extend(
+            names
+                .iter()
+                .zip(&loudest)
+                .map(|(n, db)| format!("{n}, level {}", lines::level(*db))),
+        );
+        items.push("Listen again".into());
+        match lines::menu(&items, "Leave setup", Some(0)) {
+            None => return Ok(false),
+            Some(i) if i == names.len() + 1 => {}
+            Some(i) => {
+                let name = i.checked_sub(1).and_then(|k| names.get(k));
+                home::put_mic(c, name.map(String::as_str))?;
+                return Ok(true);
+            }
+        }
+    }
+}
+
 /// Step 3: the doctor, on the normal screen. It tunes what is saved, so the mic
 /// picked so far is saved first; `c` takes up what the doctor applied.
 fn tune(host: &cpal::Host, store: &Store, c: &mut Control) -> Res<()> {
     store.save_control(c)?;
-    home::restore();
+    if !lines::on() {
+        home::restore();
+    }
     println!();
     let r = crate::doctor::run(
         host,
@@ -523,46 +654,61 @@ fn tune(host: &cpal::Host, store: &Store, c: &mut Control) -> Res<()> {
     if let Err(e) = &r {
         println!("\n{e}");
     }
-    println!("\nPress any key to go on with the setup.");
-    let _ = keys::wait();
-    home::enter()?;
+    if !lines::on() {
+        println!("\nPress any key to go on with the setup.");
+        let _ = keys::wait();
+        home::enter()?;
+    }
     *c = store.read_control()?;
     Ok(())
 }
 
 /// Save, set start at login, start, and wait for proof that it works.
 fn finish(store: &Store, c: &Control, login: bool) -> Res<End> {
+    let end = |r: &Result<String, String>| {
+        Ok(End::Done(match r {
+            Ok(mic) => format!("Done, pick \"{mic}\" as the microphone in your call app."),
+            Err(why) => format!("Setup not finished: {why}"),
+        }))
+    };
     loop {
         let w = width();
-        let saving = body(
-            "Saving, starting micmic and checking that it works…",
-            Style::Plain,
-            w,
-        )
-        .collect();
-        let mut p = step_page(Step::Login, saving, 0, w);
-        p.buttons.clear();
-        p.keys = "";
-        home::show_page(&p);
+        let saving = "Saving, starting micmic and checking that it works…";
+        if lines::on() {
+            println!("{saving}");
+        } else {
+            let text = body(saving, Style::Plain, w).collect();
+            let mut p = step_page(Step::Login, text, 0, w);
+            p.buttons.clear();
+            p.keys = "";
+            home::show_page(&p);
+        }
         let r = start(store, c, login);
+        if lines::on() {
+            say(&done_page(&r, login, 0, width()));
+            // On success the home screen says it again.
+            if r.is_ok() || lines::menu(&["Try again".into()], "Go on to micmic", Some(0)).is_none() {
+                return end(&r);
+            }
+            continue;
+        }
         // "Try again" first when it failed.
-        let mut cur = 0;
+        let (mut cur, mut scroll) = (0, 0);
         loop {
-            home::show_page(&done_page(&r, login, cur, width()));
+            let mut p = done_page(&r, login, cur, width());
+            p.scroll = scroll;
+            let max = overflow(&p);
+            home::show_page(&p);
             let Some(k) = key()? else { continue };
+            if ui::scrolled(k, &mut scroll, max) {
+                continue;
+            }
             let again = r.is_err() && matches!(k, Key::Enter | Key::Space) && cur == 0;
             match k {
                 _ if again => break,
                 Key::Char('r') if r.is_err() => break,
                 Key::Left | Key::Up | Key::Right | Key::Down if r.is_err() => cur = 1 - cur,
-                Key::Enter | Key::Space | Key::Quit | Key::Char('q') => {
-                    return Ok(match &r {
-                        Ok(mic) => End::Done(format!(
-                            "Done, pick \"{mic}\" as the microphone in your call app."
-                        )),
-                        Err(why) => End::Done(format!("Setup not finished: {why}")),
-                    });
-                }
+                Key::Enter | Key::Space | Key::Quit | Key::Char('q') => return end(&r),
                 _ => {}
             }
         }
@@ -630,6 +776,10 @@ mod tests {
         assert_eq!(press(Step::Login, Key::Enter, 1, 2), Press::Finish(false));
         assert_eq!(press(Step::Login, Key::Char('n'), 0, 0), Press::Finish(false));
         assert_eq!(press(Step::Login, Key::Char('x'), 0, 0), Press::Stay);
+        for s in [Step::Tune, Step::Login] {
+            assert_eq!(press(s, Key::Char('b'), 0, 3), Press::Back);
+            assert_eq!(press(s, Key::Enter, 2, 3), Press::Back);
+        }
         for s in [Step::Driver, Step::Mic, Step::Tune, Step::Login] {
             assert_eq!(press(s, Key::Quit, 0, 1), Press::Leave);
         }
@@ -677,7 +827,7 @@ mod tests {
     #[test]
     fn screens_at_80_by_24_and_narrow() {
         let mics = vec!["USB Mic".to_string(), "Built-in Microphone".to_string()];
-        for (w, h) in [(80u16, 24u16), (50, 20), (40, 24)] {
+        for (w, h) in [(80u16, 24u16), (50, 20), (40, 24), (40, 15)] {
             let inner = ui::inner(w as usize);
             let v = mic_lines(&mics, &[-23.0, -48.0], 0, "note", inner);
             let p = step_page(Step::Mic, v, 0, inner);

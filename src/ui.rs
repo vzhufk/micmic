@@ -293,7 +293,8 @@ fn header(right: &str, w: usize) -> Vec<Row<'static>> {
     v
 }
 
-fn card(f: &mut Frame, area: Rect, title: &str, tone: Option<Tone>, v: Vec<Row<'static>>) {
+/// `more`: lines are out of view, scrolled to with the arrows.
+fn card(f: &mut Frame, area: Rect, title: &str, tone: Option<Tone>, more: bool, v: Vec<Row<'static>>) {
     let mut block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(match tone {
@@ -303,6 +304,9 @@ fn card(f: &mut Frame, area: Rect, title: &str, tone: Option<Tone>, v: Vec<Row<'
         .padding(Padding::horizontal(1));
     if !title.is_empty() {
         block = block.title(Span::styled(format!(" {title} "), look(Style::Bold)));
+    }
+    if more {
+        block = block.title_bottom(Span::styled(" ↑/↓ more ", look(Style::Bold)));
     }
     f.render_widget(text(v).block(block), area);
 }
@@ -356,8 +360,9 @@ pub struct HomeView {
     pub help: Option<&'static [&'static str]>,
 }
 
-/// The settings, a value that does not fit going on the lines below its name.
-fn setting_lines(v: &HomeView, w: usize) -> Vec<Row<'static>> {
+/// The settings, a value that does not fit going on the lines below its name. On a
+/// `short` window only the highlighted one does; the others are cut.
+fn setting_lines(v: &HomeView, w: usize, short: bool) -> Vec<Row<'static>> {
     let mut out = Vec::new();
     for (i, (name, value)) in v.rows.iter().enumerate() {
         let on = i == v.cur && v.ask.is_none();
@@ -365,6 +370,8 @@ fn setting_lines(v: &HomeView, w: usize) -> Vec<Row<'static>> {
         let one = format!(" {mark} {name:<11}{value}");
         let parts = if chars(&one) <= w {
             vec![one]
+        } else if short && !on {
+            vec![cut(&one, w)]
         } else {
             std::iter::once(format!(" {mark} {name}"))
                 .chain(
@@ -467,8 +474,8 @@ pub fn home(f: &mut Frame, v: &HomeView) {
     foot.extend(styled(Style::Plain, wrap(&v.msg, full, 4)));
     foot.extend(styled(Style::Dim, hints(v.keys, full)));
 
-    let top = header(concat!("v", env!("CARGO_PKG_VERSION")), width);
-    let settings = setting_lines(v, width.saturating_sub(1));
+    let mut top = header(concat!("v", env!("CARGO_PKG_VERSION")), width);
+    let mut settings = setting_lines(v, width.saturating_sub(1), false);
     let actions = match &v.ask {
         Some((question, b, cur)) => {
             let mut a = margin(&styled(Style::Bold, wrap(question, full, 3)));
@@ -477,10 +484,17 @@ pub fn home(f: &mut Frame, v: &HomeView) {
         }
         None => action_rows(v, width),
     };
-    let need = top.len() + settings.len() + actions.len() + foot.len();
+    let mut need = top.len() + settings.len() + actions.len() + foot.len();
+    // A short window: no header, one line a setting, so every action stays in view.
+    let short = need + 5 > height;
+    if short {
+        top.clear();
+        settings = setting_lines(v, width.saturating_sub(1), true);
+        need = settings.len() + actions.len() + foot.len();
+    }
     // The live card comes before the headings and gaps.
     let room = height.saturating_sub(need);
-    let live = live_card(v, w, room.max(5));
+    let live = live_card(v, w, room.max(if short { 3 } else { 5 }));
     let mut spare = room.saturating_sub(live.len() + 2);
     let mut take = |n: usize| {
         let ok = spare >= n;
@@ -516,7 +530,14 @@ pub fn home(f: &mut Frame, v: &HomeView) {
             put_in(vec![Row::default()]);
         }
         let n = (live.len() as u16 + 2).min(body.height.saturating_sub(y));
-        card(f, Rect { y, height: n, ..area }, "", Some(v.health.0), live);
+        card(
+            f,
+            Rect { y, height: n, ..area },
+            "",
+            Some(v.health.0),
+            false,
+            live,
+        );
         y += n;
         let mut put_in = |rows: Vec<Row<'static>>| {
             let n = (rows.len() as u16).min(body.height.saturating_sub(y));
@@ -543,8 +564,11 @@ pub fn home(f: &mut Frame, v: &HomeView) {
 
     if let Some(keys) = v.help {
         let inside = inner(width);
+        // A short window: the blank lines go.
+        let short = keys.len() + 3 > height;
         let body: Vec<Row> = keys
             .iter()
+            .filter(|k| !short || !k.is_empty())
             .flat_map(|k| {
                 if chars(k) <= inside {
                     vec![Row::raw(*k)]
@@ -557,7 +581,7 @@ pub fn home(f: &mut Frame, v: &HomeView) {
         let mut y = 0;
         put(f, &mut y, header("", width));
         let height = area.height.saturating_sub(y).min(body.len() as u16 + 2);
-        card(f, Rect { y, height, ..area }, "Keys", None, body);
+        card(f, Rect { y, height, ..area }, "Keys", None, false, body);
     }
 }
 
@@ -583,15 +607,47 @@ pub struct Page {
     pub cur: usize,
     pub msg: String,
     pub keys: &'static str,
+    /// Lines of the card scrolled past, on a window too short for them.
+    pub scroll: usize,
 }
 
-pub fn page(f: &mut Frame, p: &Page) {
-    let area = f.area();
-    let (width, height) = (area.width as usize, area.height as usize);
+/// A page fitted to a window.
+struct Laid {
+    top: Vec<Row<'static>>,
+    body: Vec<Row<'static>>,
+    /// The line to keep in view; `None`: the reader scrolls.
+    at: Option<usize>,
+    below: Vec<Row<'static>>,
+    keys: Vec<Row<'static>>,
+    /// Lines for the card, borders included.
+    room: usize,
+}
+
+/// How far a page can be scrolled on a window of this size.
+pub fn overflow(p: &Page, width: usize, height: usize) -> usize {
+    let l = lay(p, width, height);
+    match l.at {
+        Some(_) => 0,
+        None => l.body.len().saturating_sub(l.room.saturating_sub(2)),
+    }
+}
+
+/// ↑/↓ on a page that does not fit; false when the key is not for scrolling.
+pub fn scrolled(k: crate::keys::Key, scroll: &mut usize, max: usize) -> bool {
+    use crate::keys::Key;
+    match k {
+        Key::Up if max > 0 => *scroll = (*scroll).min(max).saturating_sub(1),
+        Key::Down if max > 0 => *scroll = (*scroll + 1).min(max),
+        _ => return false,
+    }
+    true
+}
+
+fn lay(p: &Page, width: usize, height: usize) -> Laid {
     let w = inner(width);
     let full = width.saturating_sub(2).max(10);
 
-    let top = header(&p.right, width);
+    let mut top = header(&p.right, width);
     let mut below = margin(&p.note);
     if !p.buttons.is_empty() {
         below.push(Row::default());
@@ -600,10 +656,10 @@ pub fn page(f: &mut Frame, p: &Page) {
     below.extend(margin(&styled(Style::Plain, wrap(&p.msg, full, 4))));
     let keys = margin(&styled(Style::Dim, hints(p.keys, full)));
 
-    let room = height.saturating_sub(top.len() + below.len() + keys.len());
+    let mut room = height.saturating_sub(top.len() + below.len() + keys.len());
     let mut body = Vec::new();
     // The line that must stay in view on a short window.
-    let mut at = 0;
+    let mut at = None;
     let label_w = p
         .body
         .iter()
@@ -617,7 +673,7 @@ pub fn page(f: &mut Frame, p: &Page) {
         match part {
             Part::Text(l) => {
                 if l.style == Style::Selected {
-                    at = body.len();
+                    at = Some(body.len());
                     body.push(Row::styled(format!("{:<w$}", l.text), look(l.style)));
                 } else if chars(&l.text) <= w {
                     body.push(row(l));
@@ -633,15 +689,60 @@ pub fn page(f: &mut Frame, p: &Page) {
             Part::Meter(label, db) => body.push(meter(&format!("{label:<label_w$}"), *db, w)),
         }
     }
+    // Too long for the window: the blank lines and then the header go.
+    if body.len() + 2 > room {
+        let blank = |r: &Row| r.spans.iter().all(|s| s.content.trim().is_empty());
+        let before = at.map(|a| body[..a].iter().filter(|r| !blank(r)).count());
+        body.retain(|r| !blank(r));
+        at = before;
+        if !p.buttons.is_empty() {
+            let n = below.len();
+            below.retain(|r| !blank(r));
+            room += n - below.len();
+        }
+        if body.len() + 2 > room {
+            room += top.len();
+            top.clear();
+        }
+    }
+    Laid {
+        top,
+        body,
+        at,
+        below,
+        keys,
+        room,
+    }
+}
+
+pub fn page(f: &mut Frame, p: &Page) {
+    let area = f.area();
+    let Laid {
+        top,
+        mut body,
+        at,
+        below,
+        keys,
+        room,
+    } = lay(p, area.width as usize, area.height as usize);
     let inside = room.saturating_sub(2);
+    let mut more = false;
     if body.len() > inside {
-        body = body.drain(crate::home::window(at, body.len(), inside)).collect();
+        let range = match at {
+            Some(at) => crate::home::window(at, body.len(), inside),
+            None => {
+                more = true;
+                let start = p.scroll.min(body.len() - inside);
+                start..start + inside
+            }
+        };
+        body = body.drain(range).collect();
     }
 
     let mut y = 0;
     put(f, &mut y, top);
     let n = (body.len() as u16 + 2).min(room as u16);
-    card(f, Rect { y, height: n, ..area }, &p.title, p.tone, body);
+    card(f, Rect { y, height: n, ..area }, &p.title, p.tone, more, body);
     y += n;
     put(f, &mut y, below);
     let mut y = area.height.saturating_sub(keys.len() as u16);
@@ -808,6 +909,56 @@ pub mod tests {
         v.signal.flowing = false;
         assert!(snapshot(80, 24, |f| home(f, &v)).contains("─x─"));
         assert!(snapshot(50, 20, |f| home(f, &v)).contains("x "));
+    }
+
+    #[test]
+    fn every_action_stays_on_a_40_by_15_window() {
+        let mut v = view();
+        let s = snapshot(40, 15, |f| home(f, &v));
+        println!("{s}");
+        for want in [
+            "› Profile",
+            "At login",
+            "Save & run",
+            "Help ?",
+            "Quit q",
+            "Esc quit",
+        ] {
+            assert!(s.contains(want), "{want}\n{s}");
+        }
+        v.help = Some(crate::home::HELP);
+        let s = snapshot(40, 15, |f| home(f, &v));
+        println!("{s}");
+        for want in ["s  save", "q  quit", "Any key closes"] {
+            assert!(s.contains(want), "{want}\n{s}");
+        }
+    }
+
+    #[test]
+    fn a_long_page_scrolls_on_a_short_window() {
+        let mut p = Page {
+            title: "Long".into(),
+            body: (0..30)
+                .map(|i| {
+                    Part::Text(Line {
+                        style: Style::Plain,
+                        text: format!("line {i};"),
+                    })
+                })
+                .collect(),
+            keys: "Esc back",
+            ..Default::default()
+        };
+        let max = overflow(&p, 40, 15);
+        assert!(max > 0);
+        let s = snapshot(40, 15, |f| page(f, &p));
+        assert!(s.contains("line 0;") && s.contains("more"), "{s}");
+        while p.scroll < max {
+            assert!(scrolled(crate::keys::Key::Down, &mut p.scroll, max));
+        }
+        let s = snapshot(40, 15, |f| page(f, &p));
+        assert!(s.contains("line 29;") && s.contains("Esc back"), "{s}");
+        assert!(!scrolled(crate::keys::Key::Down, &mut 0, 0));
     }
 
     #[test]

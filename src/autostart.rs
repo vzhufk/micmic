@@ -5,7 +5,7 @@
 //!   Crashes go to `micmic.log` in the config folder.
 //! - Windows: the `micmic` value under `HKCU\...\CurrentVersion\Run`.
 //! - Linux: `~/.config/autostart/micmic.desktop` (XDG autostart, read by GNOME, KDE
-//!   and most desktops).
+//!   and most desktops). Bare window managers ignore it; `caveat` says so.
 
 use crate::engine::Res;
 use crate::service;
@@ -30,11 +30,14 @@ pub fn autostart(store: &Store, on: Option<bool>) -> Res<()> {
         }
         Some(true) => {
             turn_on(store)?;
-            println!(
-                "Start at login: on. micmic runs `{} {}` when you log in.",
-                exe.display(),
-                ARGS.join(" ")
-            );
+            match caveat() {
+                Some((why, fix)) => println!("Start at login: entry written, but {why}. To fix: {fix}."),
+                None => println!(
+                    "Start at login: on. micmic runs `{} {}` when you log in.",
+                    exe.display(),
+                    ARGS.join(" ")
+                ),
+            }
             match service::start(store) {
                 Ok(s) => println!("{}", service::line(&s)),
                 Err(e) => println!("It did not start now: {e}"),
@@ -112,6 +115,59 @@ fn judge(item: Option<&str>, disabled: bool, exists: impl Fn(&Path) -> bool) -> 
     }
 }
 
+/// `XDG_CURRENT_DESKTOP` names of desktops that run `~/.config/autostart`.
+const XDG_DESKTOPS: [&str; 13] = [
+    "gnome",
+    "kde",
+    "xfce",
+    "x-cinnamon",
+    "cinnamon",
+    "mate",
+    "lxqt",
+    "lxde",
+    "budgie",
+    "pantheon",
+    "unity",
+    "cosmic",
+    "deepin",
+];
+
+/// Why an XDG autostart entry may be ignored here, and the line that works instead;
+/// `None` when something runs it. `desktop`: `XDG_CURRENT_DESKTOP`; `by_systemd`:
+/// systemd runs autostart entries in this session (some window manager setups do).
+fn unread(desktop: &str, by_systemd: bool, exe: &Path) -> Option<(String, String)> {
+    let known = desktop
+        .split(':')
+        .any(|d| XDG_DESKTOPS.contains(&d.to_ascii_lowercase().as_str()));
+    if known || by_systemd {
+        return None;
+    }
+    let name = if desktop.is_empty() {
+        "this window manager"
+    } else {
+        desktop
+    };
+    let run = format!("\"{}\" {}", exe.display(), ARGS.join(" "));
+    Some((
+        format!("{name} may not run autostart entries, so micmic may not start after a reboot"),
+        format!("add `exec {run}` to its config (Hyprland: `exec-once = {run}`)"),
+    ))
+}
+
+/// Linux: `unread` for this session. Nothing elsewhere, on a simulated computer, or
+/// in unit tests (their results must not depend on the desktop they run on).
+pub fn caveat() -> Option<(String, String)> {
+    if cfg!(test) || !cfg!(target_os = "linux") || crate::simulated().is_some() {
+        return None;
+    }
+    let by_systemd = std::process::Command::new("systemctl")
+        .args(["--user", "is-active", "--quiet", "xdg-desktop-autostart.target"])
+        .status()
+        .is_ok_and(|s| s.success());
+    let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    unread(&desktop, by_systemd, &std::env::current_exe().ok()?)
+}
+
 /// The program a login item starts: a plist, a desktop entry or a Run value.
 fn target(item: &str) -> Option<PathBuf> {
     if let Some((_, args)) = item.split_once("<array>") {
@@ -145,10 +201,16 @@ fn target(item: &str) -> Option<PathBuf> {
 pub fn report(state: &Login, item: Option<&str>) -> String {
     match state {
         Login::Off => "off (`micmic autostart on`)".into(),
-        Login::On => match item.and_then(target) {
-            Some(p) => format!("on, it starts {}", p.display()),
-            None => "on".into(),
-        },
+        Login::On => {
+            let on = match item.and_then(target) {
+                Some(p) => format!("on, it starts {}", p.display()),
+                None => "on".into(),
+            };
+            match caveat() {
+                Some((why, fix)) => format!("{on}, but {why}. To fix: {fix}"),
+                None => on,
+            }
+        }
         Login::Broken(why) => format!("will NOT start: {why}"),
     }
 }
@@ -741,6 +803,35 @@ mod tests {
         broken(judge(Some("micmic run"), false, |_| true), "damaged");
         let long = windows_command(Path::new(&format!(r"C:\{}\micmic.exe", "a".repeat(260))));
         broken(judge(Some(&long), false, |_| true), "260");
+    }
+
+    #[test]
+    fn a_window_manager_that_ignores_autostart_is_named_with_the_fix() {
+        let exe = Path::new("/home/x/.local/bin/micmic");
+        for desktop in [
+            "GNOME",
+            "ubuntu:GNOME",
+            "KDE",
+            "XFCE",
+            "X-Cinnamon",
+            "Budgie:GNOME",
+        ] {
+            assert_eq!(unread(desktop, false, exe), None, "{desktop}");
+        }
+        // A window manager whose setup has systemd run the entries.
+        assert_eq!(unread("sway", true, exe), None);
+        let (why, fix) = unread("sway", false, exe).unwrap();
+        assert!(why.starts_with("sway may not run"), "{why}");
+        assert!(
+            fix.contains(r#"`exec "/home/x/.local/bin/micmic" run --background`"#),
+            "{fix}"
+        );
+        assert!(
+            unread("", false, exe)
+                .unwrap()
+                .0
+                .starts_with("this window manager")
+        );
     }
 
     #[test]

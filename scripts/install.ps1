@@ -6,6 +6,7 @@
 # $env:MICMIC_VERSION = '1.2.0'   that release instead of the latest
 # $env:MICMIC_DIST = 'dist'       packages and SHA256SUMS from a folder (CI, offline)
 # $env:MICMIC_SKIP_DRIVER = '1'   micmic only
+# $env:MICMIC_NO_LAUNCH = '1'     do not offer to start micmic at the end
 
 # A function, so that nothing leaks into the session `iex` runs in.
 function Install-Micmic {
@@ -46,9 +47,27 @@ function Install-Micmic {
     if (-not (Test-Path $exe)) { throw "micmic.exe is not at $exe." }
     Write-Host "micmic is installed: $exe"
 
+    # The .msi adds this; releases from before it did get it here. `cmd /k` keeps the
+    # window, and any error in it, on screen.
+    $open = "/k `"`"$exe`"`""
+    $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'micmic.lnk'
+    if (-not (Test-Path $link)) {
+        try {
+            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            $shortcut.TargetPath = $env:ComSpec
+            $shortcut.Arguments = $open
+            $shortcut.WorkingDirectory = Split-Path $exe
+            $shortcut.Save()
+        } catch {
+            Write-Warning "No Start menu shortcut: $_"
+        }
+    }
+    $restart = $false
+
     if (-not $env:MICMIC_SKIP_DRIVER) {
         $cable = Get-CimInstance Win32_SoundDevice | Where-Object { $_.Name -like '*VB-Audio Virtual Cable*' }
         # Releases from 1.2.0 carry VB-CABLE next to micmic.exe and set it up themselves.
+        $restart = -not $cable
         $carried = Test-Path (Join-Path (Split-Path $exe) 'VBCABLE_Driver_Pack46.zip')
         if ($cable -or $carried) {
             & $exe virtual-mic
@@ -69,7 +88,14 @@ function Install-Micmic {
         }
     }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
-    Write-Host 'Done. Restart Windows if VB-CABLE was just installed, then open a new terminal and type: micmic'
+    if ($restart) {
+        Write-Host 'Done. Restart Windows, then open micmic from the Start menu: its setup starts there.'
+        return
+    }
+    Write-Host 'Done. Open micmic from the Start menu, or type micmic in a new terminal.'
+    if (-not $env:MICMIC_NO_LAUNCH -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
+        if ((Read-Host 'Set it up now? [Y/n]') -notmatch '^\s*n') { Start-Process $env:ComSpec $open }
+    }
 }
 
 Install-Micmic

@@ -22,11 +22,13 @@ Two steps: the audio driver, then micmic. Call apps hear micmic through a **virt
    ```
    irm https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.ps1 | iex
    ```
-   The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices).
+   The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices). Then open **micmic** from the Start menu (the script offers to start it for you when no restart is needed).
 
-The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 1.2.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). The `.msi` is not signed: choose **More info > Run anyway**.
+The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 1.2.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). Both add **micmic** to the Start menu; it opens in a terminal window that stays open. The `.msi` is not signed: choose **More info > Run anyway**.
 
 ### macOS (Apple silicon and Intel)
+The audio driver needs an administrator; micmic itself does not. No administrator rights on this Mac? [Ask IT](#asking-it-for-the-mac-audio-driver) for the driver.
+
 1. **Driver.** [BlackHole](https://github.com/ExistentialAudio/BlackHole) (GPL-3.0, a separate program), then restart the Mac:
    ```
    brew install --cask blackhole-2ch
@@ -37,7 +39,12 @@ The [script](scripts/install.ps1) installs the latest release after checking its
    curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
    ```
 
-The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). By hand instead: open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (see [Extra audio devices](#extra-audio-devices)).
+The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). If your account is not an administrator, the password step fails, or you set `MICMIC_USER=1` (`curl ... | MICMIC_USER=1 sh`), it installs to `~/.local/bin` for you only; if that folder is not on your PATH, it prints the line that adds it. By hand instead (needs an administrator): open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (see [Extra audio devices](#extra-audio-devices)).
+
+#### Asking IT for the Mac audio driver
+Send this as it is:
+
+> I would like to use micmic (https://github.com/vzhufk/micmic, MIT or Apache-2.0), a terminal tool that cleans up my microphone for calls. I need one thing from you: the BlackHole 2ch virtual audio driver by Existential Audio (https://github.com/ExistentialAudio/BlackHole, open source, GPL-3.0), installed with `brew install --cask blackhole-2ch` or the installer from https://existential.audio/blackhole/, followed by a restart. It installs to /Library/Audio/Plug-Ins/HAL, which needs administrator rights. micmic itself installs in my home folder without them. Please note that micmic's download is not signed or notarised by Apple; the install script checks it against the SHA-256 sums published with the release. micmic has no network code: audio is processed on this Mac. It will ask for microphone access for the terminal it runs in.
 
 ### Linux (x86_64)
 No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or PulseAudio).
@@ -47,7 +54,7 @@ No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or Puls
    curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
    ```
 
-The [script](scripts/install.sh) checks the SHA-256, then installs the `.deb` where there is `apt-get` (with `pactl`, so one command is enough), else the binary to `~/.local/bin`. By hand: `sudo apt install ./micmic-v*-linux-x64.deb` with the `.deb` from [Releases](https://github.com/vzhufk/micmic/releases/latest).
+The [script](scripts/install.sh) checks the SHA-256, then installs the `.deb` where there is `apt-get` (with `pactl`, so one command is enough), else (also when `sudo` fails, or with `MICMIC_USER=1`) the binary to `~/.local/bin`, saying how to add that folder to your PATH if it is not there. By hand: `sudo apt install ./micmic-v*-linux-x64.deb` with the `.deb` from [Releases](https://github.com/vzhufk/micmic/releases/latest).
 
 ### Extra audio devices
 A virtual mic has two ends: micmic plays into one, your call app records from the other. Only what neither end needs can be hidden, and only devices of the drivers micmic sets up are touched.
@@ -59,7 +66,7 @@ A virtual mic has two ends: micmic plays into one, your call app records from th
 | Linux | **MicMic** (mic), **MicMic-internal** (speaker) and its monitor | nothing | micmic plays into **MicMic-internal**, and every sink has a monitor. They last until the sound server restarts |
 
 ### First run
-Open a new terminal and type `micmic`. The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
+Open a new terminal and type `micmic` (on Windows you can also open **micmic** from the Start menu). The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
 
 ### From source
 Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers.
@@ -164,7 +171,7 @@ Change settings while it runs, from any terminal: `micmic set`, `micmic profile 
 
 The background run (`micmic run --background`) has no window and never plays to speakers or headphones: a saved output that is not a virtual mic gives way to the automatic one. What it would print goes to `micmic.log` in the config folder; `status.json` there says what it is doing (`micmic status` reads it). `micmic stop` works the same on every system.
 
-`micmic autostart on` starts `micmic run --background` at every login: a launchd agent on macOS (restarted after a crash, not after `micmic stop`), the `Run` key on Windows (a console window may flash at login; Windows may start it a little late), `~/.config/autostart/micmic.desktop` on Linux (bare window managers may not read it). `micmic autostart` says whether it is on and will really start (the program is still there and the system has not switched it off; `autostart on` fixes both); `micmic autostart off` removes it and leaves a running micmic alone. There is no tray icon. On macOS, if callers hear nothing, allow the microphone in System Settings > Privacy & Security. A login item written by an earlier micmic at the same path is brought up to date by `micmic start`, `micmic status` or the home screen (on macOS its running job is replaced too). To run a newly installed version: `micmic stop`, then `micmic start`.
+`micmic autostart on` starts `micmic run --background` at every login: a launchd agent on macOS (restarted after a crash, not after `micmic stop`), the `Run` key on Windows (a console window may flash at login; Windows may start it a little late), `~/.config/autostart/micmic.desktop` on Linux. GNOME, KDE, Xfce and other full desktops run that file; bare window managers (sway, i3, Hyprland) usually do not, and `micmic autostart` and `micmic check` say so: add `exec micmic run --background` to the window manager's config (Hyprland: `exec-once = micmic run --background`), with micmic's full path if it is not on the PATH there. `micmic autostart` says whether it is on and will really start (the program is still there and the system has not switched it off; `autostart on` fixes both); `micmic autostart off` removes it and leaves a running micmic alone. There is no tray icon. On macOS, if callers hear nothing, allow the microphone in System Settings > Privacy & Security. A login item written by an earlier micmic at the same path is brought up to date by `micmic start`, `micmic status` or the home screen (on macOS its running job is replaced too). To run a newly installed version: `micmic stop`, then `micmic start`.
 
 ### Learn from your calls (optional)
 

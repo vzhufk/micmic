@@ -35,7 +35,7 @@ Each test has its own folder for settings, and first checks that `micmic devices
 | `virtual-mic` (Windows) | Unit (the plan only) | All of it |
 | macOS MicMic device, BlackHole install offer | Unit (the decision only) | All of it |
 | Linux MicMic (`pactl`) | Unit (the calls only) | All of it |
-| `scripts/install.sh` | Auto (stubbed system tools), CI installs the real package | |
+| `scripts/install.sh` | Auto (stubbed system tools), CI installs the real package, system-wide and in the home folder | |
 | `scripts/install.ps1` | Checksum refusal on Windows; CI installs the real package without the driver | The driver step |
 | `.msi`, `.pkg`, `.deb` contents | Static checks; CI smoke install | The installers' own windows |
 
@@ -54,6 +54,8 @@ macOS:
 
 Windows:
 - Run the install command on a clean machine: VB-CABLE's setup appears, and after the restart the mic is named MicMic.
+- The Start menu has **micmic**; it opens the setup, and the window stays after `q`. Try a user name with a space. Uninstalling removes the entry.
+- With VB-CABLE already there, the script's "Set it up now?" opens micmic.
 - `micmic virtual-mic` and `--undo`.
 - After login no console window stays; switching micmic off in Task Manager > Startup apps shows in `micmic check`.
 - The home screen in Windows Terminal and in the old console: keys, resize, and the terminal after `q`.
@@ -61,3 +63,5 @@ Windows:
 Linux:
 - `micmic start` creates `MicMic` under PipeWire and under PulseAudio; call apps can pick it.
 - It starts after logout and login on your desktop.
+- On sway or i3, `micmic check` notes the login item, and the line it gives starts micmic.
+- On a managed Mac without administrator rights, `install.sh` installs to `~/.local/bin` and that micmic runs.

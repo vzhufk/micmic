@@ -40,6 +40,14 @@ impl Machine {
         m.stub("uname", &format!(r#"[ "$1" = -m ] && echo {arch} || echo {os}"#));
         // Notes what it was asked to run, and runs nothing.
         m.stub("sudo", r#"echo "sudo $*" >>"$LOG""#);
+        m.stub("id", "echo staff admin");
+        // Unpacking a package gives the binary at its place inside it.
+        m.stub(
+            "pkgutil",
+            r#"echo "pkgutil $1" >>"$LOG"
+mkdir -p "$3/Payload/usr/local/bin"
+echo binary >"$3/Payload/usr/local/bin/micmic""#,
+        );
         // Attaching makes the package appear at the mount point.
         m.stub(
             "hdiutil",
@@ -77,7 +85,15 @@ touch "$2/micmic.pkg""#,
         std::fs::write(dist.join("SHA256SUMS"), sums).unwrap();
     }
 
+    fn in_home(&self) -> bool {
+        self.root.join("home/.local/bin/micmic").exists()
+    }
+
     fn install(&self) -> Output {
+        self.install_with(&[])
+    }
+
+    fn install_with(&self, env: &[(&str, &str)]) -> Output {
         Command::new(self.root.join("bin/sh"))
             .arg(format!("{}/scripts/install.sh", env!("CARGO_MANIFEST_DIR")))
             .env_clear()
@@ -86,6 +102,7 @@ touch "$2/micmic.pkg""#,
             .env("TMPDIR", self.root.join("tmp"))
             .env("LOG", self.root.join("log"))
             .env("MICMIC_DIST", self.root.join("dist"))
+            .envs(env.iter().copied())
             .stdin(Stdio::null())
             .output()
             .unwrap()
@@ -129,7 +146,60 @@ fn on_macos_the_package_is_installed_and_a_missing_driver_is_named() {
             driver != 0
         );
         assert!(said(&o).contains("type: micmic"));
+        assert!(!m.in_home());
     }
+}
+
+#[test]
+fn on_macos_without_administrator_rights_micmic_goes_to_the_home_folder() {
+    for (tag, groups, sudo, forced) in [
+        ("no-admin", "staff", 0, false),
+        ("sudo-fails", "staff admin", 1, false),
+        ("asked", "staff admin", 0, true),
+    ] {
+        let m = Machine::new(tag, "Darwin", "arm64");
+        m.stub("ls", "exit 1");
+        m.stub("id", &format!("echo {groups}"));
+        m.stub("sudo", &format!(r#"echo "sudo $*" >>"$LOG"; exit {sudo}"#));
+        m.release(&["micmic-v9-macos.dmg"]);
+        let mut env = vec![("SHELL", "/bin/zsh")];
+        if forced {
+            env.push(("MICMIC_USER", "1"));
+        }
+        let o = m.install_with(&env);
+        let text = said(&o);
+        assert!(o.status.success() && m.in_home(), "{tag}: {text}");
+        assert_eq!(m.log().contains("sudo"), tag == "sudo-fails", "{}", m.log());
+        // Not on PATH: the line that adds it, and a command that works without it.
+        assert!(text.contains(r#"export PATH="$HOME/.local/bin:$PATH""#), "{text}");
+        assert!(text.contains(">> ~/.zshrc"), "{text}");
+        let full = m.root.join("home/.local/bin/micmic");
+        assert!(text.contains(&format!("type: {}", full.display())), "{text}");
+        // The driver is the one thing that still needs an administrator.
+        assert!(
+            text.contains("needs an administrator") && text.contains("Send IT"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_home_folder_already_on_the_path_needs_no_advice() {
+    let m = Machine::new("on-path", "Darwin", "arm64");
+    m.stub("ls", "exit 0");
+    m.release(&["micmic-v9-macos.dmg"]);
+    let path = format!(
+        "{}:{}",
+        m.root.join("bin").display(),
+        m.root.join("home/.local/bin").display()
+    );
+    let o = m.install_with(&[("MICMIC_USER", "1"), ("PATH", &path)]);
+    let text = said(&o);
+    assert!(o.status.success(), "{text}");
+    assert!(
+        !text.contains("not on your PATH") && text.contains("type: micmic"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -167,8 +237,17 @@ fn elsewhere_on_linux_the_binary_goes_to_the_home_folder() {
         .output()
         .unwrap();
     assert_eq!(out.stdout, b"installed\n");
-    assert!(said(&o).contains("Also install pactl"));
+    assert!(said(&o).contains("pactl (pulseaudio-utils"));
     assert_eq!(m.log(), "", "no administrator rights needed");
+
+    // Debian without sudo rights: the same, after saying the system install failed.
+    m.stub("apt-get", "exit 9");
+    m.stub("sudo", "exit 1");
+    m.release(&["micmic-v9-linux-x64.deb", &format!("{name}.tar.gz")]);
+    std::fs::remove_file(m.root.join("home/.local/bin/micmic")).unwrap();
+    let o = m.install();
+    assert!(o.status.success() && m.in_home(), "{}", said(&o));
+    assert!(said(&o).contains("system install did not work"));
 }
 
 #[test]

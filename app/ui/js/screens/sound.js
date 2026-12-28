@@ -181,7 +181,8 @@ function view() {
       h('label', { style: 'display:flex;flex-direction:column;gap:6px' }, h('span', { class: 'dim' }, t('Name')),
         h('input', { class: 'field', value: app.local.name ?? t('My voice'), maxlength: 60, oninput: (e) => { app.local.name = e.target.value; } })),
       h('div', { class: 'row' }, btn(t('Save profile'), async () => {
-        if ((await call('profile_save', { name: (app.local.name ?? t('My voice')).trim() })) !== undefined) go('Main');
+        const args = { name: (app.local.name ?? t('My voice')).trim(), layer: layer() };
+        if ((await call('profile_save', args)) !== undefined) go('Main');
       }, 'go'))),
     foot(grow(),
       btn(t('Reset'), async () => {

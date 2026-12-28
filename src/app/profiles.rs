@@ -41,12 +41,17 @@ impl App {
         v
     }
 
-    /// Save `p` under a free name and put it on the draft.
-    fn keep(&self, i: &mut Inner, p: &Profile) -> Result<()> {
+    /// Save `p` under a free name.
+    fn save_profile(&self, p: &Profile) -> Result<(String, Profile)> {
         if p.name.is_empty() {
             return Err(AppError::other("the name is empty"));
         }
-        let (id, p) = self.store.save_unique(p)?;
+        Ok(self.store.save_unique(p)?)
+    }
+
+    /// Save `p` under a free name and put it on the draft.
+    fn keep(&self, i: &mut Inner, p: &Profile) -> Result<()> {
+        let (id, p) = self.save_profile(p)?;
         put_profile(&mut i.draft, Some((&id, &p)));
         Ok(())
     }
@@ -67,9 +72,27 @@ impl App {
         })
     }
 
-    /// Save the mixed mic's voice as it is in the draft.
-    pub fn profile_save(&self, name: &str) -> Result<State> {
-        self.edit(|app, i| app.keep(i, &Profile::from_control(name, "", &i.draft, false)))
+    /// Save the voice of `layer` ("mix" or a mic's name) as it is in the draft and
+    /// put the profile on that layer. Other layers stay as they are.
+    pub fn profile_save(&self, name: &str, layer: &str) -> Result<State> {
+        self.edit(|app, i| {
+            let mic = match layer {
+                "mix" => None,
+                name => Some(App::know(i, name)?),
+            };
+            let c = Control {
+                settings: mic.map_or(i.draft.settings, |k| i.draft.mics[k].settings),
+                ..i.draft.clone()
+            };
+            let p = Profile::from_control(name, "", &c, false);
+            let id = app.save_profile(&p)?.0;
+            match mic {
+                None => (i.draft.profile, i.draft.voice) = (id, true),
+                Some(k) => (i.draft.mics[k].profile, i.draft.mics[k].voice) = (id, true),
+            }
+            i.draft.bypass = false;
+            Ok(())
+        })
     }
 
     /// Voice only: another computer's devices mean nothing here.

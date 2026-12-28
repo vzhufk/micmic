@@ -258,7 +258,14 @@ fn run(cmd: &str, args: &[&str]) -> Result<(), String> {
         .status()
         .map_err(|e| format!("{cmd}: {e}"))?
         .success();
-    ok.then_some(()).ok_or_else(|| format!("{cmd} failed"))
+    ran(cmd, ok)
+}
+
+/// explorer.exe exits with 1 when it worked.
+fn ran(cmd: &str, ok: bool) -> Result<(), String> {
+    (ok || cmd == "explorer")
+        .then_some(())
+        .ok_or_else(|| format!("{cmd} failed"))
 }
 
 /// The program sudo runs to ask for the password in a window (`SUDO_ASKPASS`),
@@ -418,5 +425,17 @@ impl Runner for RealRunner {
 
     fn stop(&self, store: &Store) -> Result<bool, String> {
         service::stop(store).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_explorer_may_exit_with_a_failure_and_still_have_worked() {
+        assert!(ran("explorer", false).is_ok());
+        assert!(ran("open", false).is_err());
+        assert!(ran("open", true).is_ok());
     }
 }

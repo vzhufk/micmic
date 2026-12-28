@@ -8,7 +8,7 @@ use crate::service::{self, MicLayer, Status};
 use crate::store::Store;
 use crate::take::Clip;
 use std::collections::VecDeque;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -27,6 +27,11 @@ pub struct FakeAudio {
     /// Sample counts of what was played.
     pub played: Mutex<Vec<(String, usize)>>,
     pub hearing: Arc<Mutex<Option<Control>>>,
+    /// Meters opened so far, and how many are open now.
+    pub meters: AtomicUsize,
+    pub open_meters: Arc<AtomicUsize>,
+    /// Meters close themselves at once, as when a mic fails.
+    pub meter_fails: AtomicBool,
 }
 
 impl FakeAudio {
@@ -43,11 +48,17 @@ impl FakeAudio {
     }
 }
 
-struct FakeMeter(Vec<MicLevel>);
+struct FakeMeter(Vec<MicLevel>, bool, Arc<AtomicUsize>);
+
+impl Drop for FakeMeter {
+    fn drop(&mut self) {
+        self.2.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 impl Meter for FakeMeter {
     fn alive(&self) -> bool {
-        true
+        self.1
     }
 
     fn levels(&self) -> Vec<MicLevel> {
@@ -100,6 +111,8 @@ impl Audio for FakeAudio {
 
     fn meter(&self, mics: &[String]) -> Box<dyn Meter> {
         let db = *lock(&self.level_db);
+        self.meters.fetch_add(1, Ordering::Relaxed);
+        self.open_meters.fetch_add(1, Ordering::Relaxed);
         Box::new(FakeMeter(
             mics.iter()
                 .map(|n| MicLevel {
@@ -108,6 +121,8 @@ impl Audio for FakeAudio {
                     peak_db: db + 9.0,
                 })
                 .collect(),
+            !self.meter_fails.load(Ordering::Relaxed),
+            self.open_meters.clone(),
         ))
     }
 

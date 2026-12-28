@@ -140,7 +140,7 @@ function makeTune(phase) {
   };
 }
 const PHASE_OF = {
-  Level: 'level', Room: 'room', Tune: 'lines', Takecheck: 'takecheck', Extra: 'extra', Measure: 'measuring',
+  Level: 'level', Room: 'level', Tune: 'lines', Takecheck: 'takecheck', Extra: 'extra', Measure: 'measuring',
   Findings: 'findings', Compare: 'proposal', Saved: 'applied', AskAI: 'proposal', AICommands: 'proposal', AIProfile: 'proposal',
 };
 if (PHASE_OF[want]) tune = makeTune(PHASE_OF[want]);
@@ -199,12 +199,13 @@ const COMMANDS = {
   state: view,
   select_mic: ({ value }) => draft({ mic: value, active_mic: value === 'auto' || value === 'mix' ? 'Desk mic' : value }),
   select_profile: ({ value }) => draft({ profile: value }),
-  select_output: ({ value }) => draft({ output: value }),
+  select_output: ({ value }) => draft({ output: value === 'auto' ? 'MicMic' : value }),
   select_phones: ({ value }) => draft({ phones: value }),
   set_mute: ({ on }) => { state.muted = on; if (!on && state.problem?.code === 'F5') state.problem = null; return view(); },
   set_hear: ({ on }) => { state.hear = on; return view(); },
   save: () => { state.dirty = false; saved = structuredClone(state); return view(); },
   discard: () => { Object.assign(state, structuredClone(saved), { dirty: false }); return view(); },
+  start: () => { state.air = 'on'; return view(); },
   mix_set: ({ name, mics }) => {
     mics.forEach((m) => Object.assign(state.mics.find((x) => x.name === m.name) || {}, m));
     return draft({ mix_name: name });
@@ -217,10 +218,10 @@ const COMMANDS = {
     return GHOST.map((g, i) => Math.max(0, Math.min(1, g + EXCESS[i] + 0.03 * Math.sin(now + i))));
   },
   profile_new: ({ name }) => COMMANDS.profile_save({ name }),
-  profile_save: ({ name }) => {
+  profile_save: ({ name, layer = 'mix' }) => {
     const id = `user:${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     state.profiles = [...state.profiles.filter((p) => p.id !== id), profile(id, name, 'Yours', 'user')];
-    return draft({ profile: id });
+    return draft(layer === 'mix' ? { profile: id } : {});
   },
   profile_import: ({ json }) => COMMANDS.profile_save({ name: String(JSON.parse(json).name || 'Imported') }),
   profile_export: () => ({ filename: 'profile.json', json: PROFILE_JSON }),

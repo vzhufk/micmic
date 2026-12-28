@@ -10,7 +10,6 @@ use crate::engine::MIX;
 use crate::store::Ranking;
 use crate::take::Clip;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 const STRENGTHS: [(&str, f32, &str, &str); 3] = [
     ("gentle", 0.5, "Proposed, gentle", "About half of the changes"),
@@ -41,6 +40,8 @@ pub(super) struct Job {
     stop: Arc<AtomicBool>,
     play_stop: Arc<AtomicBool>,
     accepted: bool,
+    /// Something of this session was applied, so undo has something to put back.
+    wrote: bool,
     asked: bool,
     busy: bool,
 }
@@ -88,6 +89,7 @@ impl Job {
             stop: Arc::default(),
             play_stop: Arc::default(),
             accepted: false,
+            wrote: false,
             asked: false,
             busy: false,
         };
@@ -596,6 +598,7 @@ impl App {
                 };
                 doctor::save(&self.store, "", r.settings, id)
                     .map_err(|e| AppError::new("F1", e.to_string()))?;
+                j.wrote = true;
             }
             j.view.picked = which.into();
             j.view.phase = "applied".into();
@@ -626,11 +629,19 @@ impl App {
     /// Put back what the last applied tuning replaced.
     pub fn tune_undo(&self) -> Result<Tune> {
         let mut i = self.lock();
-        doctor::undo(&self.store).map_err(|e| AppError::other(e.to_string()))?;
-        self.take_up(&mut i);
+        // "Keep what I have now" wrote nothing: the last undo is an older tuning's.
+        let kept = i.tune.as_ref().is_some_and(|t| {
+            let j = lock(&t.job);
+            j.view.phase == "applied" && !j.wrote
+        });
+        if !kept {
+            doctor::undo(&self.store).map_err(|e| AppError::other(e.to_string()))?;
+            self.take_up(&mut i);
+        }
         Ok(match &i.tune {
             Some(t) => {
                 let mut j = lock(&t.job);
+                j.wrote = false;
                 if j.plan.is_some() {
                     j.view.phase = "proposal".into();
                 }

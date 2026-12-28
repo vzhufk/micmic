@@ -154,6 +154,89 @@ fn mix_sound_and_profiles_edit_the_draft() {
 }
 
 #[test]
+fn saving_a_mics_sound_as_a_profile_leaves_the_other_layers_alone() {
+    let r = rig("layer");
+    let mut s = r.app.sound_get("Desk Mic").unwrap().settings;
+    s.hpf_hz = 130.0;
+    r.app.sound_set("Desk Mic", s).unwrap();
+    s.hpf_hz = 70.0;
+    r.app.sound_set("Webcam Mic", s).unwrap();
+    let mix = r.app.sound_get("mix").unwrap().settings;
+    let before = r.app.state().unwrap().profile;
+
+    let state = r.app.profile_save("Desk", "Desk Mic").unwrap();
+    assert_eq!(state.profile, before);
+    assert_eq!(r.app.store.load("user:desk").unwrap().voice.hpf_hz, 130.0);
+    assert_eq!(r.app.sound_get("mix").unwrap().settings, mix);
+    let i = r.app.lock();
+    let mic = |n: &str| i.draft.mics.iter().find(|m| m.name == n).unwrap().clone();
+    assert_eq!(mic("Desk Mic").profile, "user:desk");
+    assert!(mic("Desk Mic").voice && mic("Webcam Mic").voice);
+    assert_eq!(mic("Webcam Mic").settings.hpf_hz, 70.0);
+}
+
+#[test]
+fn a_hidden_window_keeps_no_mic_open() {
+    let r = rig("hidden");
+    r.app.setup_goto("done").unwrap();
+    r.app.set_hear(true).unwrap();
+    let open = || r.audio.open_meters.load(Ordering::Relaxed);
+    assert_eq!(open(), 1);
+
+    r.app.set_visible(false);
+    assert_eq!(open(), 0);
+    assert!(r.audio.hearing.lock().unwrap().is_none());
+    let opened = r.audio.meters.load(Ordering::Relaxed);
+    assert!(!r.app.state().unwrap().hear);
+    r.app.spectrum().unwrap();
+    r.app.tune_start().unwrap();
+    r.app.tune_state().unwrap();
+    assert!(!r.app.set_hear(true).unwrap().hear);
+    assert_eq!(r.audio.meters.load(Ordering::Relaxed), opened);
+
+    r.app.set_visible(true);
+    r.app.state().unwrap();
+    assert_eq!(open(), 1);
+}
+
+#[test]
+fn a_meter_that_failed_is_not_reopened_at_once() {
+    let r = rig("retry");
+    r.audio.meter_fails.store(true, Ordering::Relaxed);
+    r.app.setup_goto("done").unwrap();
+    for _ in 0..5 {
+        r.app.state().unwrap();
+    }
+    assert_eq!(r.audio.meters.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn starting_from_check_leaves_the_draft_unsaved() {
+    let r = rig("start");
+    r.app.select_profile("builtin:podcast").unwrap();
+    let s = r.app.start().unwrap();
+    assert_eq!(s.air, "on");
+    assert!(s.dirty && !r.dir.join("config.json").exists());
+}
+
+#[test]
+fn reset_keeps_good_settings_and_older_backups() {
+    let r = rig("reset");
+    std::fs::create_dir_all(&r.dir).unwrap();
+    let config = r.dir.join("config.json");
+    let read = |name: &str| std::fs::read_to_string(r.dir.join(name)).unwrap();
+    r.app.set_mute(true).unwrap();
+    r.app.config_reset().unwrap();
+    assert!(config.exists() && !r.dir.join("config.json.bak").exists());
+    for broken in ["{1", "{2"] {
+        std::fs::write(&config, broken).unwrap();
+        r.app.config_reset().unwrap();
+    }
+    assert_eq!(read("config.json.bak"), "{1");
+    assert_eq!(read("config.json.bak2"), "{2");
+}
+
+#[test]
 fn preferences_check_and_setup() {
     let r = rig("setup");
     let s = r.app.set_language(Some("uk")).unwrap();
@@ -164,7 +247,7 @@ fn preferences_check_and_setup() {
     assert!(items.iter().all(|i| i.status == "ok"), "{items:?}");
     let report = r.app.check().unwrap();
     let running = report.problems.iter().find(|p| p.title == "Running").unwrap();
-    assert_eq!(running.action.as_deref(), Some("save"));
+    assert_eq!(running.action.as_deref(), Some("start"));
 
     assert!(r.app.login_set(true).unwrap().login);
     r.system.login_fails.store(true, Ordering::Relaxed);
@@ -273,6 +356,17 @@ fn tuning_goes_from_level_to_applied_and_back() {
         .unwrap();
     assert_eq!(p.kind, "profile");
 
+    // "Keep what I have now" after an older tuning: undo must not revert that one.
+    let hpf = || r.app.sound_get("mix").unwrap().settings.hpf_hz;
+    let older = crate::dsp::Settings {
+        hpf_hz: 100.0,
+        ..Default::default()
+    };
+    crate::doctor::save(&r.app.store, "", older, String::new()).unwrap();
+    assert_eq!(r.app.tune_apply("keep").unwrap().phase, "applied");
+    assert_eq!(r.app.tune_undo().unwrap().phase, "proposal");
+    assert_eq!(hpf(), 100.0);
+
     r.app.tune_play("ai").unwrap();
     let t = Instant::now();
     while r.audio.played.lock().unwrap().is_empty() {
@@ -280,12 +374,11 @@ fn tuning_goes_from_level_to_applied_and_back() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(r.app.tune_apply("ai").unwrap().phase, "applied");
-    let hpf = || r.app.sound_get("mix").unwrap().settings.hpf_hz;
     assert_eq!(hpf(), 120.0);
     assert!(!r.app.state().unwrap().dirty);
     assert_eq!(r.app.tune_name("Tuned").unwrap().profile, "user:tuned");
     assert_eq!(r.app.tune_undo().unwrap().phase, "proposal");
-    assert_eq!(hpf(), crate::dsp::Settings::default().hpf_hz);
+    assert_eq!(hpf(), 100.0);
     r.app.tune_cancel().unwrap();
     assert!(r.app.tune_state().is_err());
 }

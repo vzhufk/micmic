@@ -17,7 +17,7 @@ const query = new URLSearchParams(location.search);
 if (['light', 'dark'].includes(query.get('theme'))) root.dataset.theme = query.get('theme');
 
 // Errors an onboarding step raises by itself (flow.json); the core reports them in `state.problem`.
-const RAISES = { Welcome: ['E1', 'E2', 'E3', 'E10', 'E11'], Setup: ['E12', 'E13', 'E14'] };
+const RAISES = { Welcome: ['E1', 'E2', 'E3', 'E10', 'E11'], Setup: ['E14'] };
 
 const screen = () => SCREENS[app.route.name] || Main;
 let drawn = null;

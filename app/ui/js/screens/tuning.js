@@ -1,6 +1,7 @@
 // F6, F7: guided tuning and the AI second opinion.
 import { h, s } from '../dom.js';
 import { t } from '../i18n.js';
+import { tc } from '../core.js';
 import { app, call, fail, go, isSetup, step } from '../app.js';
 import { btn, card, copy, dim, foot, grow, header, icon, mark, meter, page, titleRow, tuneWay } from '../ui.js';
 
@@ -99,7 +100,7 @@ const Tune = screen((tn) => {
         line.status === 'recording' && [' · ', h('span', { class: 'amb' }, t('recording…'))]),
       big(line.text),
       h('p', { class: 'dim' }, t(line.hint)),
-      line.problem && h('p', { class: 'warn' }, t(line.problem)),
+      line.problem && h('p', { class: 'warn' }, tc(line.problem)),
       h('div', { style: 'align-self:stretch;text-align:left' }, meter(tn.level.db, t('your mic'))),
       btn(line.status === 'done' ? t('Record again') : t('Start line'), () => record(i), 'go', { style: 'min-width:220px', disabled: rec }),
       done.length > 0 && h('div', { style: 'align-self:stretch;text-align:left;border-top:1px solid var(--line);padding-top:16px' },
@@ -120,7 +121,7 @@ const Takecheck = screen((tn) => tunePage(t('Take check'), 1,
     h('p', { class: 'dim' }, t('This take would not give a good result.')),
     h('div', { style: 'align-self:stretch;text-align:left;margin-top:12px' }, tn.issues.map((x) =>
       h('div', { class: 'line', style: 'min-height:72px;gap:16px' }, mark(x.mark),
-        h('span', { class: 'grow' }, h('b', null, t(x.title)), h('br'), dim(t(x.note))),
+        h('span', { class: 'grow' }, h('b', null, tc(x.title)), h('br'), dim(tc(x.note))),
         h('span', { class: `mono ${x.mark === 'todo' ? 'warn' : 'dim'}` }, x.value))))),
   foot(grow(), btn(t('Continue anyway'), () => then('tune_continue')), btn(t('Record again'), () => go('Room'), 'go'))));
 
@@ -128,7 +129,6 @@ const Extra = screen((tn) => {
   app.local.picked ??= tn.extra.map((x) => x.on);
   const picked = app.local.picked;
   const idx = picked.flatMap((on, i) => (on ? [i] : []));
-  const rec = tn.lines.find((l) => l.status === 'recording');
   return tunePage(t('A few more sounds'), 1,
     card({ style: 'gap:0' },
       h('h2', { style: 'padding-bottom:12px' }, t('Two short lines each make the profile more exact.')),
@@ -136,17 +136,16 @@ const Extra = screen((tn) => {
         h('input', { type: 'checkbox', checked: !!picked[i], onchange: (e) => { picked[i] = e.target.checked; app.render(); } }),
         h('span', { class: 'grow' }, t(x.title)),
         h('span', { class: `mono ${x.on ? 'warn' : 'dim'}` }, t(x.why))))),
-    rec && card({ role: 'status' }, big(rec.text), h('p', { class: 'dim' }, t(rec.hint))),
-    foot(grow(), btn(t('Skip'), () => then('tune_analyse')),
-      btn(t('Record {n} short lines', { n: idx.length * 2 }), () => then('tune_extra', { picked: idx }), 'go', { disabled: !idx.length || !!rec })));
+    foot(grow(), btn(t('Skip'), () => then('tune_extra', { picked: [] })),
+      btn(t('Record {n} short lines', { n: idx.length * 2 }), () => then('tune_extra', { picked: idx }), 'go', { disabled: !idx.length })));
 });
 
 const Measure = screen((tn) => tunePage(t('Tune my voice'), 2,
   card({ role: 'status', style: 'gap:0' },
     h('h2', { style: 'padding-bottom:12px' }, t('Measuring, a few seconds. All on this computer.')),
     tn.progress.map((p) => h('div', { class: 'line' },
-      mark({ done: 'ok', ok: 'ok', busy: 'busy', running: 'busy' }[p.status] || 'wait'),
-      h('span', { class: 'grow' }, t(p.title)), h('span', { class: 'mono dim' }, t(p.note))))),
+      mark({ ok: 'ok', wait: 'busy' }[p.status] || 'wait'),
+      h('span', { class: 'grow' }, t(p.title)), h('span', { class: 'mono dim' }, tc(p.note))))),
   foot(grow(), btn(`${t('Next')} →`, follow, 'go', { disabled: tn.phase === 'measuring' }))));
 
 const Findings = screen((tn) => {
@@ -160,9 +159,9 @@ const Findings = screen((tn) => {
       stat('Peaks', `${Math.round(st.peak_db)} dBFS`, 'headroom')),
     card({ style: 'gap:0' }, h('h2', { style: 'padding-bottom:12px' }, t('What I hear')),
       tn.findings.map((f) => h('div', { class: 'line', style: 'min-height:52px' },
-        mark({ OK: 'ok', INFO: 'info', FIX: 'todo' }[f.tag]), h('span', { class: 'grow' }, t(f.text))))),
+        mark({ OK: 'ok', INFO: 'info', FIX: 'todo' }[f.tag]), h('span', { class: 'grow' }, tc(f.text))))),
     foot(grow(), btn(t('Record more sounds'), () => go('Extra')), btn(t('Record again'), () => go('Room')),
-      btn(`${t('See the proposal')} →`, () => go('Compare'), 'go')));
+      btn(`${t('See the proposal')} →`, () => then('tune_continue'), 'go')));
 });
 
 function toneCurve(now, proposed) {
@@ -173,14 +172,18 @@ function toneCurve(now, proposed) {
     s('path', { d: d(proposed), fill: 'none', stroke: 'var(--acc)', 'stroke-width': 3 }));
 }
 
+// The design's wording for the options the core offers.
+const OPTIONS = { gentle: 'Proposed · gentle', normal: 'Proposed · normal', strong: 'Proposed · strong' };
+const titleOf = (o) => tc(OPTIONS[o.id] && o.title.startsWith('Proposed') ? OPTIONS[o.id] : o.title);
+
 function choices(options, picked) {
   app.picked = picked;
   return h('div', { role: 'radiogroup', 'aria-label': t('What to apply') }, options.map((o) =>
     h('div', { class: 'line', style: 'min-height:64px', 'data-key': o.id },
       h('label', { class: 'row grow', style: 'gap:12px;cursor:pointer' },
         h('input', { type: 'radio', name: 'pick', checked: o.id === picked, onchange: () => { app.local.pick = o.id; app.render(); } }),
-        h('span', null, h('b', null, t(o.title)), h('br'), dim(t(o.note)))),
-      btn(`▶ ${t('Play')}`, () => call('tune_play', { which: o.id }), '', { 'aria-label': `${t('Play')} ${t(o.title)}` }))));
+        h('span', null, h('b', null, titleOf(o)), h('br'), dim(tc(o.note)))),
+      btn(`▶ ${t('Play')}`, () => call('tune_play', { which: o.id }), '', { 'aria-label': `${t('Play')} ${titleOf(o)}` }))));
 }
 
 const pickedOf = (tn, fallback) => app.local.pick || fallback || tn.picked || 'normal';
@@ -196,12 +199,12 @@ const Compare = screen((tn) => {
       choices(tn.options.filter((o) => o.id !== 'ai'), picked)),
     card({ style: 'gap:0' },
       h('div', { class: 'row', style: 'padding-bottom:12px' },
-        h('h2', { class: 'grow' }, t('Start from “{name}”, then fix in chain order', { name: t(tn.start_from) })),
+        h('h2', { class: 'grow' }, t('Start from “{name}”, then fix in chain order', { name: tc(tn.start_from) })),
         h('span', { class: 'mono' }, `${t('score')} ${tn.score_before.toFixed(1)} → `, h('b', { class: 'good' }, tn.score_after.toFixed(1)), ` · ${t('lower is better')}`)),
       tn.fixes.map((f, i) => h('div', { class: 'line' }, h('span', { class: 'mono amb', style: 'width:16px' }, i + 1),
-        h('span', { class: 'grow' }, t(f.text)), h('span', { class: 'mono dim' }, t(f.effect))))),
+        h('span', { class: 'grow' }, tc(f.text)), h('span', { class: 'mono dim' }, tc(f.effect))))),
     app.local.details && card({ style: 'gap:0' }, h('h2', { style: 'padding-bottom:12px' }, t('What I hear')),
-      tn.findings.map((f) => h('div', { class: 'line' }, mark({ OK: 'ok', INFO: 'info', FIX: 'todo' }[f.tag]), h('span', { class: 'grow' }, t(f.text))))),
+      tn.findings.map((f) => h('div', { class: 'line' }, mark({ OK: 'ok', INFO: 'info', FIX: 'todo' }[f.tag]), h('span', { class: 'grow' }, tc(f.text))))),
     card({ style: 'border:1.5px dashed var(--acc)' },
       h('div', { class: 'row' }, h('span', { class: 'amb' }, icon('spark', 26)),
         h('div', { class: 'grow' }, big(t('Want a second opinion?')), dim(t('Ask your own AI assistant, then paste its answer back.'))),
@@ -228,7 +231,7 @@ const Saved = screen(() => {
         btn(t('Save profile'), async () => {
           if ((await call('tune_name', { name: name.trim() })) !== undefined) { app.local.saved = true; app.render(); }
         }, 'go', { disabled: !name.trim() }),
-        btn(t('Undo'), async () => { if ((await call('tune_undo')) !== undefined) { app.tune = null; go(isSetup() ? 'TuneOffer' : 'Main'); } }))),
+        btn(t('Undo'), async () => { if ((await call('tune_undo')) !== undefined && (await call('tune_cancel')) !== undefined) { app.tune = null; go(isSetup() ? 'TuneOffer' : 'Main'); } }))),
     card({}, h('h2', null, t('One more thing')),
       h('p', null, t('Turn off noise suppression and automatic volume in your call app. micmic does both, and doing it twice causes artefacts.'))),
     foot(grow(), btn(t('Done'), done, 'go')));

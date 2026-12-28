@@ -1,10 +1,11 @@
 // F8: onboarding.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
+import { setupText } from '../core.js';
 import { app, call, fail, go, step, stepScreen } from '../app.js';
 import { btn, card, copy, dim, flag, foot, grow, header, leaveSetup, link, mark, meter, page, quit, row, setupPage, setupWay, sw } from '../ui.js';
 
-const isDriver = (i) => /driver|virtual|cable/i.test(i.id);
+const isDriver = (i) => i.id === 'driver';
 
 async function check() {
   const local = app.local;
@@ -15,7 +16,10 @@ async function check() {
 }
 
 const items = (list) => card({ style: 'gap:0' }, list.map((i) =>
-  row(t(i.title), t(i.note), mark(i.status === 'wait' ? 'wait' : i.status))));
+  row(...setupText(i), mark(i.status))));
+
+// The meters are not open before the permission step, so it is not a to-do yet.
+const beforeAsking = (i) => (i.id === 'permission' && i.status !== 'ok' ? { ...i, status: 'wait', note: 'Asked in a later step' } : i);
 
 const Language = {
   view() {
@@ -45,7 +49,7 @@ const Welcome = {
       if ((await call('driver_install')) !== undefined) step('permission');
     };
     return setupPage(1, t("Let's check your computer"),
-      list ? items(list) : card({ role: 'status' }, h('div', { class: 'row' }, mark('busy'), t('Checking…'))),
+      list ? items(list.map(beforeAsking)) : card({ role: 'status' }, h('div', { class: 'row' }, mark('busy'), t('Checking…'))),
       foot(link(`← ${t('Back')}`, 'Language'), grow(), btn(t('Check again'), check),
         btn(t('Continue'), next, 'go', { disabled: !list })));
   },
@@ -100,14 +104,22 @@ const InstallWin = {
 
 const Permission = {
   enter: check,
+  // Refused access only shows as silence: still unheard a while after asking is E12.
+  async tick() {
+    const local = app.local;
+    if (Date.now() - local.checked < 1000) return;
+    const list = await check();
+    const heard = list?.find((i) => i.id === 'permission')?.status === 'ok';
+    if (local === app.local && !heard && local.asked && Date.now() - local.asked > 10000) fail({ code: 'E12' });
+  },
   view() {
     const list = app.local.items || [];
-    const perm = list.find((i) => /perm/i.test(i.id));
+    const perm = list.find((i) => i.id === 'permission');
     const shown = list.filter((i) => isDriver(i) || i === perm);
     return setupPage(2, t('Allow the microphone'),
-      card({ style: 'gap:0' }, shown.map((i) => row(t(i.title), t(i.note), mark(i.status),
+      card({ style: 'gap:0' }, shown.map((i) => row(...setupText(i), mark(i.status),
         i === perm && i.status !== 'ok' && btn(t('Allow microphone'), async () => {
-          if ((await call('permission_request')) !== undefined) check();
+          if ((await call('permission_request')) !== undefined) { app.local.asked = Date.now(); check(); }
         }, 'go')))),
       foot(leaveSetup(), grow(), btn(t('Open system settings'), () => call('open_sound_settings')),
         btn(t('Continue'), () => step('mic'), 'go')));
@@ -123,6 +135,17 @@ const Restart = {
 };
 
 const Setup = {
+  // Bars that stay empty: no access (E12) or a silent mic (E13).
+  async tick() {
+    const local = app.local;
+    const present = app.state.mics.filter((m) => m.present);
+    if (!present.length || present.some((m) => m.level_db > -90)) { local.quiet = null; return; }
+    local.quiet ??= Date.now();
+    if (Date.now() - local.quiet < 8000) return;
+    local.quiet = Date.now();
+    const list = await check();
+    if (list && local === app.local) fail({ code: list.find((i) => i.id === 'permission')?.status === 'ok' ? 'E13' : 'E12' });
+  },
   view() {
     const st = app.state;
     const present = st.mics.filter((m) => m.present);

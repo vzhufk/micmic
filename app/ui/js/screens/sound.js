@@ -42,7 +42,7 @@ function edit(f) {
 function setBand(i, hz, db) {
   edit((set, snd) => {
     snd.bands[i] = { hz, db };
-    set.eq[i] = { kind: 'peak', q: 1, ...set.eq[i], on: true, freq_hz: Math.round(hz), gain_db: db };
+    set.eq[i] = { on: true, kind: 'peak', freq_hz: Math.round(hz), gain_db: db, q: set.eq[i]?.q || 1 };
     app.local.band = i;
   });
 }

@@ -114,10 +114,10 @@ function makeTune(phase) {
       { title: 'Free talk', why: 'optional', on: false },
     ],
     progress: [
-      { title: 'Finding speech and room tone', status: 'done', note: 'done' },
-      { title: 'Trying every profile, yours too', status: 'done', note: '16 of 16' },
-      { title: 'Trying small fixes, one at a time', status: phase === 'measuring' ? 'busy' : 'done', note: '3 of 7' },
-      { title: 'Keeping only what really helps', status: phase === 'measuring' ? 'wait' : 'done', note: '' },
+      { title: 'Finding speech and room tone', status: 'ok', note: 'done' },
+      { title: 'Trying every profile, yours too', status: 'ok', note: '16 of 16' },
+      { title: 'Trying small fixes, one at a time', status: phase === 'measuring' ? 'wait' : 'ok', note: '3 kept' },
+      { title: 'Keeping only what really helps', status: phase === 'measuring' ? 'todo' : 'ok', note: '' },
     ],
     stats: { pitch_hz: 118, snr_db: 24, level_db: -22, peak_db: -6 },
     findings: [['OK', 'Level: -22 dBFS while talking, peaks -6 dBFS.'], ['INFO', 'Some background noise: voice 24 dB above the room.'],
@@ -125,9 +125,9 @@ function makeTune(phase) {
       .map(([tag, text]) => ({ tag, text })),
     options: [
       { id: 'keep', title: 'Keep what I have now', note: 'Your current settings, nothing changes' },
-      { id: 'gentle', title: 'Proposed · gentle', note: 'About half of the changes' },
-      { id: 'normal', title: 'Proposed · normal', note: 'Recommended: all four changes below' },
-      { id: 'strong', title: 'Proposed · strong', note: 'The same changes, pushed further' },
+      { id: 'gentle', title: 'Proposed, gentle', note: 'About half of the changes' },
+      { id: 'normal', title: 'Proposed, normal', note: 'Recommended: all the changes below' },
+      { id: 'strong', title: 'Proposed, strong', note: 'The same changes, pushed further' },
     ],
     picked: 'normal',
     fixes: [['Notch out the 50 Hz hum', 'hum gone'], ['Cut 2.5 dB at 250 Hz', 'less thick'], ['Lift 3 dB at 3.5 kHz', 'clearer consonants'], ['Noise removal a step stronger', 'room −8 dB']]
@@ -162,13 +162,16 @@ export const demoAnswer = () => {
 };
 
 const checkItems = () => {
-  const { installed } = state;
+  const { installed, permitted } = state;
+  const item = (id, status, title, note) => ({ id, status, title, note });
   return [
-    { id: 'os', status: 'ok', title: 'Operating system', note: { macos: 'macOS, supported', windows: 'Windows, supported', linux: 'Linux, supported' }[state.os] },
-    { id: 'mics', status: state.mics.length ? 'ok' : 'bad', title: 'Microphones', note: `${state.mics.length} found` },
-    { id: 'headphones', status: 'ok', title: 'Headphones', note: 'Found, for listening back' },
-    { id: 'driver', status: installed ? 'ok' : 'todo', title: 'Virtual mic', note: installed ? 'MicMic is ready' : 'Not installed yet. Call apps need it to hear you through micmic.' },
-    { id: 'permission', status: state.permitted ? 'ok' : want === 'Permission' ? 'todo' : 'wait', title: 'Microphone permission', note: state.permitted ? 'Given' : want === 'Permission' ? 'Your computer asks once. Audio stays on this computer.' : 'Asked in a later step' },
+    item('os', 'ok', 'System', state.os),
+    state.mics.length ? item('mic', 'ok', 'Microphone', `${state.mics.length} found`) : item('mic', 'bad', 'Microphone', 'No microphone found'),
+    item('headphones', 'ok', 'Headphones', state.headphones[0]),
+    item('config', 'ok', 'Settings', 'Readable'),
+    item('running', 'ok', 'Other micmic', 'None in the way'),
+    installed ? item('driver', 'ok', 'Virtual mic', 'Installed') : item('driver', 'todo', 'Virtual mic', 'brew install --cask blackhole-2ch'),
+    permitted ? item('permission', 'ok', 'Microphone access', 'Allowed') : item('permission', 'todo', 'Microphone access', 'Not heard yet'),
   ];
 };
 
@@ -273,8 +276,13 @@ const COMMANDS = {
     until = Date.now() + 2500;
     return structuredClone(tune);
   },
-  tune_continue: () => (tune = makeTune('extra')),
-  tune_extra: () => {
+  tune_continue: () => {
+    if (tune.phase === 'takecheck') { tune = makeTune('measuring'); until = Date.now() + 2500; }
+    else if (tune.phase === 'findings') tune.phase = 'proposal';
+    return structuredClone(tune);
+  },
+  tune_extra: ({ picked }) => {
+    if (!picked.length) { tune.phase = 'findings'; return structuredClone(tune); }
     tune.lines = [{ text: EXTRA_LINE[0], hint: EXTRA_LINE[1], status: 'recording', seconds: 3, db: -22, problem: null }];
     tune.current = 0;
     until = Date.now() + 2500;
@@ -284,8 +292,8 @@ const COMMANDS = {
   tune_analyse: () => { tune = makeTune('measuring'); until = Date.now() + 2500; return structuredClone(tune); },
   tune_play: () => null,
   tune_apply: ({ which }) => { tune.phase = 'applied'; tune.picked = which; return structuredClone(tune); },
-  tune_name: ({ name }) => { COMMANDS.profile_save({ name }); return structuredClone(tune); },
-  tune_undo: () => { tune = null; return view(); },
+  tune_name: ({ name }) => COMMANDS.profile_save({ name }),
+  tune_undo: () => { tune.phase = 'proposal'; return structuredClone(tune); },
   tune_cancel: () => { tune = null; return view(); },
   ai_prompt: () => ({ text: 'I use micmic, a voice processor between my microphone and my call apps.\nPlease suggest settings that make my voice clear and pleasant on calls…\n\n## What the take measured\npitch 118 Hz · voice 24 dB over the room · level -22 dBFS …\n\nAnswer with micmic set lines, or one micmic profile JSON.' }),
   ai_read: ({ text }) => answer(text),

@@ -23,7 +23,7 @@ const ACTIONS = {
 
 async function driverOk() {
   const r = await call('setup_check');
-  return r?.items.filter((i) => /driver|virtual|cable/i.test(i.id)).every((i) => i.status === 'ok');
+  return r?.items.filter((i) => i.id === 'driver').every((i) => i.status === 'ok');
 }
 
 // What a button does before (or instead of) going to `goto`. Returning false stays.
@@ -38,7 +38,13 @@ const BEFORE = {
   'E9:Try again': () => seq(['driver_install']),
   'E10:Check again': driverOk,
   'E11:Try again': () => seq(['driver_install']),
-  'T3:Record the line again': () => seq(['tune_line', { index: app.tune?.current ?? 0 }]),
+  // A failed room recording leaves no room to record a line over.
+  'T3:Record the line again': async () => {
+    if ((await call('tune_state')) === undefined) return false;
+    if (app.tune.phase !== 'level') return seq(['tune_line', { index: app.tune.current }]);
+    go('Room');
+    return false;
+  },
   'T5:Apply without listening': () => seq(['tune_apply', { which: app.picked || app.tune?.picked || 'normal' }]),
   'F4:Use MicMic': () => seq(['select_output', { value: 'MicMic' }], ['save']),
   'F5:Unmute': () => seq(['set_mute', { on: false }]),

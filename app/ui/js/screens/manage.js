@@ -1,6 +1,7 @@
 // F5, F10, F11: new profile, settings, check.
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
+import { tc } from '../core.js';
 import { app, call, go } from '../app.js';
 import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow } from '../ui.js';
 import { profileName } from './home.js';
@@ -63,7 +64,6 @@ function settingsView() {
   return page(header(), titleRow(t('Settings')),
     section(t('Listening'), line(t('Headphones for listening'), t('Used by Hear myself'),
       dropdown(h('span', { class: 'grow' }, st.phones || t('System default')), [
-        { label: t('System default'), sel: !st.phones, pick: () => call('select_phones', { value: null }) },
         ...st.headphones.map((p) => ({ label: p, sel: p === st.phones, pick: () => call('select_phones', { value: p }) })),
       ], { style: 'flex:0 1 260px' }))),
     section(t('Profiles'),
@@ -100,11 +100,11 @@ function checkView() {
     !r && card({ role: 'status' }, h('div', { class: 'row' }, mark('busy'), t('Checking…'))),
     r?.problems.map((p) => card({ style: 'border-color:var(--warn)' },
       h('div', { class: 'row' },
-        h('div', { class: 'grow' }, h('div', { class: 'big warn' }, mark('todo'), ` ${t(p.title)}`), h('p', { class: 'dim' }, t(p.note))),
-        p.action && btn(t(p.action_label), async () => { if ((await call(p.action)) !== undefined) runCheck(); }, 'go')))),
+        h('div', { class: 'grow' }, h('div', { class: 'big warn' }, mark('todo'), ` ${tc(p.title)}`), h('p', { class: 'dim' }, tc(p.note))),
+        p.action && btn(t(p.action_label), async () => { if ((await call(p.action, p.action === 'login_set' ? { on: true } : undefined)) !== undefined) runCheck(); }, 'go')))),
     r && card({ style: 'gap:0' },
       h('h2', { style: 'padding-bottom:12px' }, r.problems.length ? t('Everything else is fine') : t('Everything is fine')),
-      r.fine.map((f) => h('div', { class: 'line' }, mark('ok'), h('span', { class: 'grow' }, t(f.title)), h('span', { class: 'mono dim' }, t(f.note))))),
+      r.fine.map((f) => h('div', { class: 'line' }, mark('ok'), h('span', { class: 'grow' }, tc(f.title)), h('span', { class: 'mono dim' }, tc(f.note))))),
     card({}, h('h2', null, t('Same thing in a terminal')), h('div', { class: 'mono' }, '$ micmic check')),
     foot(grow(), btn(t('Run again'), runCheck, 'go', { disabled: !r })));
 }

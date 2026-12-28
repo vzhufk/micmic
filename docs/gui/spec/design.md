@@ -96,6 +96,32 @@ Tune {
 }
 ```
 
+### Contract details (fixed while building the core)
+
+The names, arguments and JSON shapes above are unchanged. What they did not say:
+
+**The library.** The shell uses `micmic::app::App` (`App::real()`; `Send + Sync`), one method per command with the same name, returning `Result<_, AppError>`. `save` and `setup_finish` block for some seconds: run commands off the UI thread.
+
+**The shell must handle `run --background`.** `save`, `setup_finish` and the login item start *the current executable* with those two arguments. In `main`, before Tauri starts: if the arguments are `run --background`, call `micmic::app::run_background()` (never returns).
+
+**Return types.** `tune_name` and `tune_cancel` return State; `tune_undo` returns Tune. `ai_prompt` returns `{text}`. Commands that return `null` here return `()`.
+
+**State.** `output` is the device in use ("Automatic" is resolved to its name); `select_output` with `""` or `"auto"` chooses automatic. `profile` is `"raw"` when processing is off, and may be `""` for unsaved settings. The meters are open only when setup is done, at steps `permission`, `mic`, `tune`, or while tuning; they close by themselves 3 s after the last poll.
+
+**Sound.** `settings.eq` always has 8 entries and `bands[k]` mirrors `settings.eq[k]` (80, 160, 315, 630, 1200, 2400, 4200, 8000 Hz while off). To move a band, send `settings.eq[k] = {on: true, kind: "peak", freq_hz, gain_db, q}`; `bands` is read-only. `ghost` is the slow average of what `spectrum` heard.
+
+**Setup.** `setup_goto {step: "done"}` marks setup done; `{step: "language"}` starts it over. Item ids of `setup_check`: `os`, `mic`, `headphones`, `config`, `running`, `driver`, `permission`.
+
+**Check.** `action` is one of `driver_install`, `login_set` (call it with `{on: true}`), `save`, `config_reset`, or null.
+
+**Tuning.**
+- `tune_room` also starts the take over. `tune_line {index}` on the line being recorded stops it. A line with a `problem` is `done` and may be recorded again.
+- `tune_continue`: in `takecheck` accepts the take; in `findings` moves to `proposal`.
+- `tune_extra {picked}` indexes `extra` (always all five sets, `on` = suggested); `[]` goes to `findings`. It works from `extra`, `findings` and `proposal`.
+- The UI raises T1/T2 itself from `level.verdict`; "continue anyway" just calls `tune_room`.
+- Failures of recording, measuring or playing (T3, T4, T5) come back as the error of the next `tune_state`, once.
+- `tune_play`/`tune_apply` `which`: an `options[].id`. `ai` exists after `ai_read`. `tune_apply` takes effect at once (callers); `keep` changes nothing.
+
 ## Frontend rules
 
 - Screens are copied from `docs/gui/design/` markup and classes; do not restyle. Static numbers and names become state.

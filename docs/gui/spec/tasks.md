@@ -22,9 +22,9 @@ Each task ends with its check passing and a commit. Owned paths keep parallel ag
 
 ## Phase C: shell (owns `app/src/`, `app/Cargo.toml`, `app/tauri.conf.json`), after A
 
-- [ ] C1 Tauri project, window rules (G1), CSP, commands from the contract.
-- [ ] C2 Tray (F12), close to tray.
-- [ ] C3 Start the app against the simulator and walk onboarding, Home, tuning.
+- [x] C1 Tauri project, window rules (G1), CSP, commands from the contract.
+- [x] C2 Tray (F12), close to tray.
+- [x] C3 Start the app against the simulator and walk onboarding, Home, tuning.
 
 ## Phase D: command line and wrap-up, after C
 

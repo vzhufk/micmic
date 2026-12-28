@@ -292,3 +292,22 @@ pub(crate) fn effect(aim: Aim, b: &Measures, a: &Measures) -> Option<String> {
         Aim::Hum | Aim::Voice => None,
     }
 }
+
+/// Seconds of each version played when listening.
+pub const LISTEN_SECS: f32 = 8.0;
+/// Level both versions are played at, so the louder one does not win by being louder.
+pub const LISTEN_DB: f32 = -20.0;
+
+/// The few seconds of `r` to listen to, from the first talking, level-matched.
+pub fn excerpt(take: &Take, r: &Render) -> Vec<f32> {
+    let sr = take.clip.sr;
+    let first = take.seg.speech.iter().position(|s| *s).unwrap_or(0) * take.seg.hop;
+    let end = (first + (LISTEN_SECS * sr) as usize).min(r.audio.len());
+    let g = crate::dsp::lin(LISTEN_DB - r.m.speech_db);
+    let mut v: Vec<f32> = r.audio[first.min(end)..end].iter().map(|x| x * g).collect();
+    let peak = v.iter().fold(0.0f32, |a, x| a.max(x.abs()));
+    if peak > 0.95 {
+        v.iter_mut().for_each(|x| *x *= 0.95 / peak);
+    }
+    v
+}

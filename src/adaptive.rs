@@ -658,6 +658,18 @@ pub fn run(store: &Store, cmd: AdaptiveCmd) -> Res<()> {
     Ok(())
 }
 
+/// Is learning switched on (`micmic adaptive on`)?
+pub fn is_on(store: &Store) -> bool {
+    read::<Choice>(store, "settings.json").enabled
+}
+
+/// Switch learning on or off.
+pub fn set_on(store: &Store, on: bool) -> Res<()> {
+    let mut choice: Choice = read(store, "settings.json");
+    choice.enabled = on;
+    write(store, "settings.json", &choice)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

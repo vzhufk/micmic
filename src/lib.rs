@@ -31,6 +31,15 @@ pub mod text;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub mod win_mic;
 
+/// The folder of the simulated computer of the end-to-end tests (`sim`), if one is in
+/// use. Always `None` in a release build.
+pub fn simulated() -> Option<std::path::PathBuf> {
+    #[cfg(debug_assertions)]
+    return sim::dir();
+    #[cfg(not(debug_assertions))]
+    None
+}
+
 /// Test-only allocator that counts allocations per thread, so tests can prove
 /// the audio path does not allocate.
 #[cfg(test)]
@@ -69,13 +78,4 @@ mod alloc_count {
     pub fn get() -> usize {
         COUNT.with(|c| c.get())
     }
-}
-
-/// The folder of the simulated computer of the end-to-end tests (`sim`), if one is in
-/// use. Always `None` in a release build.
-pub fn simulated() -> Option<std::path::PathBuf> {
-    #[cfg(debug_assertions)]
-    return sim::dir();
-    #[cfg(not(debug_assertions))]
-    None
 }

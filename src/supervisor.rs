@@ -2,7 +2,7 @@
 //! writes the heartbeat and stops when asked. It prints only through `service::say`.
 
 use crate::devices::{self, find, inputs, is_virtual, outputs};
-use crate::engine::{self, MAX_MICS, MicCfg, MicDev, Res, Running, Shared};
+use crate::engine::{self, Control, MAX_MICS, MicCfg, MicDev, Res, Running, Shared};
 use crate::linux_mic;
 use crate::service::{self, Live};
 use crate::store::Store;
@@ -278,6 +278,53 @@ fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String
         msg += &format!("\nNot found: {}", missing.join(", "));
     }
     Ok((run, out_name, msg))
+}
+
+/// `run --background` for any program built on this library (the desktop app is
+/// what `service::start` and the login item run when it started them): feed the
+/// virtual mic with the saved setup until `micmic stop`. Never returns.
+pub fn run_background() -> ! {
+    let store = Store::default_location();
+    service::log_to_file(&store);
+    #[cfg(target_os = "macos")]
+    if let Err(e) = crate::mac_mic::ensure(false) {
+        service::note(&e);
+    }
+    let host = devices::host();
+    let mut control = store.read_control().unwrap_or_else(|e| {
+        service::note(&e);
+        Control::default()
+    });
+    settle_mics(&mut control, &real_inputs(&host));
+    control.fixed = control.fixed.min(control.mics.len().saturating_sub(1));
+    let me = std::process::id();
+    if let Err(e) = service::may_run(service::status(&store).as_ref(), service::now(), me, true) {
+        // Nothing to do; exit 0 so start at login does not try again.
+        service::note(&e);
+        std::process::exit(0);
+    }
+    if let Err(e) = store.save_control(&control) {
+        service::note(&e);
+    }
+    if let Some(why) = service::background_out(&control.out) {
+        service::note(&why);
+        control.out.clear();
+    }
+    #[cfg(target_os = "linux")]
+    if control.out.is_empty() {
+        match crate::linux_mic::ensure() {
+            Ok(()) => LINUX_MICMIC.store(true, Ordering::Relaxed),
+            Err(e) => service::note(&e),
+        }
+    }
+    let playing = !control.muted;
+    let shared = Shared::new(control, playing);
+    crate::adaptive::spawn(store.clone(), shared.clone());
+    let hooks = Hooks {
+        meter: None,
+        on_exit: || {},
+    };
+    supervise(&host, &shared, &store, &Arc::new(Live::default()), hooks, true)
 }
 
 #[cfg(test)]

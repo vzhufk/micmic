@@ -11,11 +11,6 @@ use crate::store::{Ranking, Store};
 use crate::take::{Clip, wav};
 use std::io::{IsTerminal, Write};
 
-/// Seconds of each version played when listening.
-const LISTEN_SECS: f32 = 8.0;
-/// Level both versions are played at, so the louder one does not win by being louder.
-const LISTEN_DB: f32 = -20.0;
-
 pub struct Opts<'a> {
     pub mic: Option<&'a str>,
     /// Output to listen on; the system default when none.
@@ -593,17 +588,7 @@ fn output(host: &cpal::Host, phones: Option<&str>) -> Res<(String, cpal::Device)
 /// The same few seconds, now and proposed, at the same level.
 fn listen(name: &str, dev: &cpal::Device, take: &Take, now: &Render, proposed: &Render) -> Res<()> {
     let sr = take.clip.sr;
-    let first = take.seg.speech.iter().position(|s| *s).unwrap_or(0) * take.seg.hop;
-    let part = |r: &Render| -> Vec<f32> {
-        let end = (first + (LISTEN_SECS * sr) as usize).min(r.audio.len());
-        let g = crate::dsp::lin(LISTEN_DB - r.m.speech_db);
-        let mut v: Vec<f32> = r.audio[first.min(end)..end].iter().map(|x| x * g).collect();
-        let peak = v.iter().fold(0.0f32, |a, x| a.max(x.abs()));
-        if peak > 0.95 {
-            v.iter_mut().for_each(|x| *x *= 0.95 / peak);
-        }
-        v
-    };
+    let part = |r: &Render| excerpt(take, r);
     println!("  Playing on {name}, both at the same loudness. Space or Esc stops.");
     let raw = keys::Raw::on()?;
     let stop = || {

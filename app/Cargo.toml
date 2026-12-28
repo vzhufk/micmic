@@ -1,0 +1,21 @@
+[package]
+name = "micmic-app"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+description = "micmic desktop: a window and a tray menu over the micmic library."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vzhufk/micmic"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+micmic = { path = ".." }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+# The window, the tray menu and the command bridge.
+tauri = { version = "2", features = ["tray-icon"] }
+# A second start shows the window that is already there.
+tauri-plugin-single-instance = "2"

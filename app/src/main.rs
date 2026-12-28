@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod export;
 mod tray;
 mod window;
 
@@ -48,7 +49,8 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("micmic could not open its window");
     app.run(|app, event| match event {
-        RunEvent::ExitRequested { .. } => window::remember(app),
+        // Cmd+Q on macOS comes as `Exit` only.
+        RunEvent::ExitRequested { .. } | RunEvent::Exit => window::remember(app),
         // A click on the Dock icon.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => window::show(app),

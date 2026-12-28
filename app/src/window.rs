@@ -41,8 +41,6 @@ pub fn open(app: &AppHandle) -> tauri::Result<()> {
         .center()
         // The page handles its own drags (equaliser); the system's file drop would eat them.
         .disable_drag_drop_handler()
-        // Lets the page save a file (profile export).
-        .on_download(|_, _| true)
         .build()?;
     Ok(())
 }
@@ -98,7 +96,13 @@ mod tests {
         assert_eq!(size(None, None), WANTED);
         assert_eq!(size(None, Some((1000.0, 800.0))), (900.0, 720.0));
         assert_eq!(size(None, Some((700.0, 500.0))), MIN);
-        assert_eq!(size(Some((1500.0, 900.0)), Some((1920.0, 1080.0))), (1500.0, 900.0));
-        assert_eq!(size(Some((2500.0, 100.0)), Some((1920.0, 1080.0))), (1920.0, 560.0));
+        assert_eq!(
+            size(Some((1500.0, 900.0)), Some((1920.0, 1080.0))),
+            (1500.0, 900.0)
+        );
+        assert_eq!(
+            size(Some((2500.0, 100.0)), Some((1920.0, 1080.0))),
+            (1920.0, 560.0)
+        );
     }
 }

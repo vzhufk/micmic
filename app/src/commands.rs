@@ -6,6 +6,7 @@ use micmic::app::{
     AiAnswer, AiPrompt, AppError, CheckReport, Export, Finished, MixMic, SetupCheck, Sound, State, Tune,
 };
 use micmic::dsp::Settings;
+use tauri::{AppHandle, Manager};
 
 /// Some calls block for seconds or open devices.
 async fn off_thread<T: Send + 'static>(
@@ -36,7 +37,7 @@ macro_rules! commands {
         )*
 
         pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-            tauri::generate_handler![$($name),*]
+            tauri::generate_handler![$($name,)* profile_export_file, quit]
         }
     };
 }
@@ -60,6 +61,7 @@ commands! {
     profile_save(name: String) -> State = |c| c.profile_save(&name);
     profile_import(json: String) -> State = |c| c.profile_import(&json);
     profile_export() -> Export = |c| c.profile_export();
+    open_login_items() -> () = |c| c.open_login_items();
     setup_check() -> SetupCheck = |c| c.setup_check();
     setup_goto(step: String) -> State = |c| c.setup_goto(&step);
     driver_install() -> () = |c| c.driver_install();
@@ -90,4 +92,28 @@ commands! {
     tune_cancel() -> State = |c| c.tune_cancel();
     ai_prompt() -> AiPrompt = |c| c.ai_prompt();
     ai_read(text: String) -> AiAnswer = |c| c.ai_read(&text);
+}
+
+/// `profile_export` written to the Downloads folder (the simulated computer's when
+/// there is one). `filename` in the answer is where it went.
+#[tauri::command]
+async fn profile_export_file(app: AppHandle, state_: tauri::State<'_, Core>) -> Result<Export, AppError> {
+    let core = state_.0.clone();
+    off_thread("profile_export_file", move || {
+        let dir = match micmic::simulated() {
+            Some(sim) => sim.join("Downloads"),
+            None => app.path().download_dir().map_err(AppError::other)?,
+        };
+        let mut export = core.profile_export()?;
+        export.filename = format!("Downloads/{}", crate::export::save(&dir, &export)?);
+        Ok(export)
+    })
+    .await
+}
+
+/// The window's close button only hides it; this is the page's "Quit".
+#[tauri::command]
+fn quit(app: AppHandle) {
+    crate::window::remember(&app);
+    app.exit(0);
 }

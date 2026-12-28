@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "The page only calls the app's own commands.",
   "windows": ["main"],
-  "permissions": ["core:window:allow-close"]
+  "permissions": []
 }

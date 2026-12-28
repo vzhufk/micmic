@@ -62,9 +62,12 @@ State {
 | `profile_save` | `{name}` | State |
 | `profile_import` | `{json}` | State |
 | `profile_export` | | `{filename, json}` |
+| `profile_export_file` | | `{filename, json}`; also written to Downloads (shell; what the page uses) |
 | `setup_check` | | `{items:[{id, status:"ok"|"todo"|"bad"|"wait", title, note}]}` |
 | `setup_goto` | `{step}` | State |
 | `driver_install` / `driver_page` / `permission_request` / `open_sound_settings` / `restart_computer` / `stop_other` / `config_reset` / `config_open` / `show_log` | | null |
+| `open_login_items` | | null |
+| `quit` | | ends the app (shell; closing the window only hides it) |
 | `login_set` / `adaptive_set` | `{on}` | State |
 | `setup_finish` | | `{heard: bool}` |
 | `set_language` | `{code}` or `{code: null}` | State |

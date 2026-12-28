@@ -8,6 +8,7 @@ export async function invoke(name, args = {}) {
 }
 
 export function closeWindow() {
-  if (tauri?.window) tauri.window.getCurrentWindow().close();
+  // The window's close button only hides it to the tray, so "Quit" has its own command.
+  if (tauri) tauri.core.invoke('quit');
   else window.close();
 }

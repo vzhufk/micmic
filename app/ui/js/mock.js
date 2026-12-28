@@ -224,6 +224,7 @@ const COMMANDS = {
   },
   profile_import: ({ json }) => COMMANDS.profile_save({ name: String(JSON.parse(json).name || 'Imported') }),
   profile_export: () => ({ filename: 'profile.json', json: PROFILE_JSON }),
+  profile_export_file: () => ({ filename: 'Downloads/profile.json', json: PROFILE_JSON }),
   setup_check: () => ({ items: checkItems() }),
   setup_goto: ({ step }) => { state.setup.step = step; if (step === 'done') state.setup.done = true; return view(); },
   driver_install: () => { state.installed = true; return null; },

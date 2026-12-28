@@ -35,13 +35,8 @@ function newProfileView() {
 }
 
 async function exportProfile() {
-  const r = await call('profile_export');
+  const r = await call('profile_export_file');
   if (!r) return;
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([r.json], { type: 'application/json' }));
-  a.download = r.filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   app.local.note = t('Exported {file}', { file: r.filename });
   app.render();
 }

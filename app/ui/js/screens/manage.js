@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { tc } from '../core.js';
-import { app, call, go } from '../app.js';
+import { app, call, go, isSetup } from '../app.js';
 import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow } from '../ui.js';
 import { profileName } from './home.js';
 
@@ -101,7 +101,8 @@ function checkView() {
       h('h2', { style: 'padding-bottom:12px' }, r.problems.length ? t('Everything else is fine') : t('Everything is fine')),
       r.fine.map((f) => h('div', { class: 'line' }, mark('ok'), h('span', { class: 'grow' }, tc(f.title)), h('span', { class: 'mono dim' }, tc(f.note))))),
     card({}, h('h2', null, t('Same thing in a terminal')), h('div', { class: 'mono' }, '$ micmic check')),
-    foot(grow(), btn(t('Run again'), runCheck, 'go', { disabled: !r })));
+    // During setup there is no Home button: go back to the screen that asked for the check.
+    foot(isSetup() && btn(`← ${t('Back')}`, () => history.back()), grow(), btn(t('Run again'), runCheck, 'go', { disabled: !r })));
 }
 
 export const NewProfile = { view: newProfileView };

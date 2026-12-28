@@ -92,7 +92,8 @@ function outputCard(st) {
 function view() {
   const st = app.state;
   const p = st.problem;
-  const noMic = p && (p.code === 'E1' || p.code === 'E14' || !st.mics.some((m) => m.present));
+  // E14 (the chosen mic is gone) keeps the picker and Mute: another mic may be there.
+  const noMic = p && (p.code === 'E1' || !st.mics.some((m) => m.present));
   return page(
     header(),
     h('h1', { class: 'sr', tabindex: '-1' }, t('Home')),

@@ -28,6 +28,7 @@ use crate::ports::{Audio, Meter, MicLevel, Monitor, Runner, System};
 use crate::service::{self, Status};
 use crate::store::{Store, write_atomic};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -52,6 +53,9 @@ const PREFS: &str = "app.json";
 const SILENT_DB: f32 = -120.0;
 /// How long device lists and the login item are taken as unchanged.
 const CACHE: Duration = Duration::from_secs(2);
+/// Mics that failed are not opened again sooner than this. A meter that closed
+/// because nobody read it is older than this, so it reopens at once.
+const RETRY: Duration = Duration::from_secs(3);
 
 /// What only the app keeps, in `app.json` next to config.json.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -83,7 +87,8 @@ struct Inner {
     devices: Option<(Instant, Devices)>,
     login: Option<(Instant, Option<Login>)>,
     locale: Option<Option<String>>,
-    meter: Option<(Vec<String>, Box<dyn Meter>)>,
+    /// The open meter: its mics and when it was opened.
+    meter: Option<(Vec<String>, Instant, Box<dyn Meter>)>,
     monitor: Option<(Vec<String>, String, Box<dyn Monitor>)>,
     /// Average spectrum heard so far.
     ghost: Vec<f32>,
@@ -96,6 +101,8 @@ pub struct App {
     system: Arc<dyn System>,
     runner: Arc<dyn Runner>,
     inner: Mutex<Inner>,
+    /// The window is not on screen: no mic is kept open for it.
+    hidden: AtomicBool,
 }
 
 fn mic_names(c: &Control) -> Vec<String> {
@@ -140,6 +147,21 @@ impl App {
             system,
             runner,
             inner: Mutex::new(Inner::default()),
+            hidden: AtomicBool::new(false),
+        }
+    }
+
+    fn hidden(&self) -> bool {
+        self.hidden.load(Ordering::Relaxed)
+    }
+
+    /// The shell calls this when it shows and hides the window. Hidden closes the
+    /// meters and "Hear myself", and nothing opens them until it is shown again.
+    pub fn set_visible(&self, visible: bool) {
+        self.hidden.store(!visible, Ordering::Relaxed);
+        if !visible {
+            let mut i = self.lock();
+            (i.meter, i.monitor) = (None, None);
         }
     }
 
@@ -288,15 +310,19 @@ impl App {
     fn levels(&self, i: &mut Inner, present: &[String]) -> Vec<MicLevel> {
         let step = i.prefs.setup_step.as_str();
         let wanted = i.prefs.setup_done || matches!(step, "permission" | "mic" | "tune") || i.tune.is_some();
-        if !wanted || present.is_empty() {
+        if !wanted || present.is_empty() || self.hidden() {
             i.meter = None;
             return Vec::new();
         }
         let mics: Vec<String> = present.iter().take(MAX_MICS).cloned().collect();
-        if i.meter.as_ref().is_none_or(|(n, m)| *n != mics || !m.alive()) {
-            i.meter = Some((mics.clone(), self.audio.meter(&mics)));
+        let open = i
+            .meter
+            .as_ref()
+            .is_none_or(|(n, at, m)| *n != mics || (!m.alive() && at.elapsed() >= RETRY));
+        if open {
+            i.meter = Some((mics.clone(), Instant::now(), self.audio.meter(&mics)));
         }
-        i.meter.as_ref().map(|(_, m)| m.levels()).unwrap_or_default()
+        i.meter.as_ref().map(|(_, _, m)| m.levels()).unwrap_or_default()
     }
 
     fn state_of(&self, i: &mut Inner) -> State {
@@ -539,6 +565,9 @@ impl App {
     }
 
     fn start_hearing(&self, i: &mut Inner) -> Result<()> {
+        if self.hidden() {
+            return Ok(());
+        }
         let phones = self
             .phones(i)
             .ok_or_else(|| AppError::new("T5", "no headphones found"))?;
@@ -611,6 +640,11 @@ impl App {
             }
             Ok(())
         })
+    }
+
+    /// Start micmic with the saved settings; the draft stays unsaved.
+    pub fn start(&self) -> Result<State> {
+        self.edit(|app, i| app.feed(&i.base).map(|_| ()))
     }
 
     pub fn discard(&self) -> Result<State> {

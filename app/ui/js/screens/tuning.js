@@ -80,7 +80,8 @@ const Room = screen((tn) => tunePage(t('Tune my voice'), 1,
   foot(btn(`← ${t('Back')}`, () => go('Level')), grow(),
     btn(t('Record again'), () => call('tune_room')),
     btn(`${t('Next: read lines')} →`, () => go('Tune'), 'go', { disabled: tn.room.recording }))),
-() => call('tune_room'));
+// Records by itself only for a new take: coming back keeps the recorded lines.
+(tn) => tn.phase === 'level' && call('tune_room'));
 
 const Tune = screen((tn) => {
   const n = tn.lines.length;
@@ -123,7 +124,7 @@ const Takecheck = screen((tn) => tunePage(t('Take check'), 1,
       h('div', { class: 'line', style: 'min-height:72px;gap:16px' }, mark(x.mark),
         h('span', { class: 'grow' }, h('b', null, tc(x.title)), h('br'), dim(tc(x.note))),
         h('span', { class: `mono ${x.mark === 'todo' ? 'warn' : 'dim'}` }, x.value))))),
-  foot(grow(), btn(t('Continue anyway'), () => then('tune_continue')), btn(t('Record again'), () => go('Room'), 'go'))));
+  foot(grow(), btn(t('Continue anyway'), () => then('tune_continue')), btn(t('Record again'), () => then('tune_room'), 'go'))));
 
 const Extra = screen((tn) => {
   app.local.picked ??= tn.extra.map((x) => x.on);
@@ -160,7 +161,7 @@ const Findings = screen((tn) => {
     card({ style: 'gap:0' }, h('h2', { style: 'padding-bottom:12px' }, t('What I hear')),
       tn.findings.map((f) => h('div', { class: 'line', style: 'min-height:52px' },
         mark({ OK: 'ok', INFO: 'info', FIX: 'todo' }[f.tag]), h('span', { class: 'grow' }, tc(f.text))))),
-    foot(grow(), btn(t('Record more sounds'), () => go('Extra')), btn(t('Record again'), () => go('Room')),
+    foot(grow(), btn(t('Record more sounds'), () => go('Extra')), btn(t('Record again'), () => then('tune_room')),
       btn(`${t('See the proposal')} →`, () => then('tune_continue'), 'go')));
 });
 
@@ -231,7 +232,7 @@ const Saved = screen(() => {
         btn(t('Save profile'), async () => {
           if ((await call('tune_name', { name: name.trim() })) !== undefined) { app.local.saved = true; app.render(); }
         }, 'go', { disabled: !name.trim() }),
-        btn(t('Undo'), async () => { if ((await call('tune_undo')) !== undefined && (await call('tune_cancel')) !== undefined) { app.tune = null; go(isSetup() ? 'TuneOffer' : 'Main'); } }))),
+        app.tune?.picked !== 'keep' && btn(t('Undo'), async () => { if ((await call('tune_undo')) !== undefined && (await call('tune_cancel')) !== undefined) { app.tune = null; go(isSetup() ? 'TuneOffer' : 'Main'); } }))),
     card({}, h('h2', null, t('One more thing')),
       h('p', null, t('Turn off noise suppression and automatic volume in your call app. micmic does both, and doing it twice causes artefacts.'))),
     foot(grow(), btn(t('Done'), done, 'go')));

@@ -52,13 +52,14 @@ commands! {
     set_hear(on: bool) -> State = |c| c.set_hear(on);
     save() -> State = |c| c.save();
     discard() -> State = |c| c.discard();
+    start() -> State = |c| c.start();
     mix_set(name: String, mics: Vec<MixMic>) -> State = |c| c.mix_set(&name, &mics);
     sound_get(layer: String) -> Sound = |c| c.sound_get(&layer);
     sound_set(layer: String, settings: Settings) -> Sound = |c| c.sound_set(&layer, settings);
     sound_reset(layer: String) -> Sound = |c| c.sound_reset(&layer);
     spectrum() -> Vec<f32> = |c| c.spectrum();
     profile_new(name: String, from: String) -> State = |c| c.profile_new(&name, &from);
-    profile_save(name: String) -> State = |c| c.profile_save(&name);
+    profile_save(name: String, layer: String) -> State = |c| c.profile_save(&name, &layer);
     profile_import(json: String) -> State = |c| c.profile_import(&json);
     profile_export() -> Export = |c| c.profile_export();
     open_login_items() -> () = |c| c.open_login_items();

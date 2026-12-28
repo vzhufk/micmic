@@ -53,13 +53,14 @@ State {
 | `select_mic` / `select_profile` / `select_output` / `select_phones` | `{value}` | State (draft) |
 | `set_mute` / `set_hear` | `{on}` | State (applies at once) |
 | `save` / `discard` | | State |
+| `start` | | State (starts micmic with the saved settings; the draft stays unsaved) |
 | `mix_set` | `{name, mics:[{name,in_mix,gain_db,delay_ms}]}` | State (draft) |
 | `sound_get` | `{layer}` layer = "mix" or mic name | `{settings, bands:[{hz,db}], ghost:[f32;24]}` |
 | `sound_set` | `{layer, settings}` | same |
 | `sound_reset` | `{layer}` | same |
 | `spectrum` | | `[f32;24]` 0..1, live |
 | `profile_new` | `{name, from: "current"|"flat"|id}` | State |
-| `profile_save` | `{name}` | State |
+| `profile_save` | `{name, layer}` layer as in `sound_get`; only that layer takes the profile | State (draft) |
 | `profile_import` | `{json}` | State |
 | `profile_export` | | `{filename, json}` |
 | `profile_export_file` | | `{filename, json}`; also written to Downloads (shell; what the page uses) |
@@ -115,7 +116,11 @@ The names, arguments and JSON shapes above are unchanged. What they did not say:
 
 **Setup.** `setup_goto {step: "done"}` marks setup done; `{step: "language"}` starts it over. Item ids of `setup_check`: `os`, `mic`, `headphones`, `config`, `running`, `driver`, `permission`.
 
-**Check.** `action` is one of `driver_install`, `login_set` (call it with `{on: true}`), `save`, `config_reset`, or null.
+**Check.** `action` is one of `driver_install`, `login_set` (call it with `{on: true}`), `start`, `config_reset`, or null.
+
+**Window.** The shell calls `set_visible(false|true)` when it hides or shows the window. While hidden the meters and "Hear myself" are closed and nothing reopens them.
+
+**Reset.** `config_reset` acts only when config.json cannot be read, and never overwrites a backup (`config.json.bak`, `.bak2`, ...).
 
 **Tuning.**
 - `tune_room` also starts the take over. `tune_line {index}` on the line being recorded stops it. A line with a `problem` is `done` and may be recorded again.

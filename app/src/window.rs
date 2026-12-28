@@ -66,6 +66,8 @@ pub fn remember(app: &AppHandle) {
 }
 
 pub fn show(app: &AppHandle) {
+    // Showing only sets a flag: nothing to wait for.
+    app.state::<crate::Core>().0.set_visible(true);
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.unminimize();
         let _ = w.show();
@@ -73,17 +75,14 @@ pub fn show(app: &AppHandle) {
     }
 }
 
-/// Close to the tray. Nobody is looking, so stop playing the mic on the headphones.
+/// Close to the tray. Nobody is looking, so close the mics and stop playing on the
+/// headphones.
 pub fn hide(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(LABEL) {
         let _ = w.hide();
     }
     let core = app.state::<crate::Core>().0.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        if let Err(e) = core.set_hear(false) {
-            eprintln!("{e}");
-        }
-    });
+    tauri::async_runtime::spawn_blocking(move || core.set_visible(false));
 }
 
 #[cfg(test)]

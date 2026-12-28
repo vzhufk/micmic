@@ -121,12 +121,18 @@ impl App {
             .map_err(|e| AppError::new("E3", e))
     }
 
-    /// Keep the broken settings as `config.json.bak` and start from the defaults.
+    /// Keep unreadable settings as `config.json.bak` (`.bak2`, ... so no backup is
+    /// overwritten) and start from the defaults. Readable settings stay.
     pub fn config_reset(&self) -> Result<()> {
         let path = self.store.config_path();
-        if path.exists() {
-            std::fs::rename(&path, path.with_extension("json.bak"))
-                .map_err(|e| AppError::new("F1", e.to_string()))?;
+        if self.store.read_control().is_err() {
+            let mut backup = path.with_extension("json.bak");
+            let mut n = 1;
+            while backup.exists() {
+                n += 1;
+                backup = path.with_extension(format!("json.bak{n}"));
+            }
+            std::fs::rename(&path, backup).map_err(|e| AppError::new("F1", e.to_string()))?;
         }
         // Read it all again.
         self.lock().seen = None;

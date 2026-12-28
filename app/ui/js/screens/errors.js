@@ -39,6 +39,8 @@ const BEFORE = {
   'E10:Check again': driverOk,
   'E11:Try again': () => seq(['driver_install']),
   // A failed room recording leaves no room to record a line over.
+  'T3:Start over': () => seq(['tune_room']),
+  'T4:Record again': () => seq(['tune_room']),
   'T3:Record the line again': async () => {
     if ((await call('tune_state')) === undefined) return false;
     if (app.tune.phase !== 'level') return seq(['tune_line', { index: app.tune.current }]);
@@ -46,9 +48,16 @@ const BEFORE = {
     return false;
   },
   'T5:Apply without listening': () => seq(['tune_apply', { which: app.picked || app.tune?.picked || 'normal' }]),
-  'F4:Use MicMic': () => seq(['select_output', { value: 'MicMic' }], ['save']),
+  // After setup there is no "Starting" to go to, so the retry happens here.
+  'F1:Try again': () => isSetup() || seq(['save']),
+  'F2:Try again': () => isSetup() || seq(['save']),
+  'F3:Try again': () => isSetup() || seq(['save']),
+  // The virtual mic's name differs by system: let the core pick it.
+  'F4:Use MicMic': () => seq(['select_output', { value: 'auto' }], ['save']),
   'F5:Unmute': () => seq(['set_mute', { on: false }]),
+  'F6:Try again': () => isSetup() || seq(['save']),
   'F7:Restart micmic': () => seq(['save']),
+  'F8:Try again': () => seq(['login_set', { on: true }]),
   'F8:Finish without it': () => seq(['login_set', { on: false }]),
   'F9:Finish without it': () => seq(['login_set', { on: false }]),
 };

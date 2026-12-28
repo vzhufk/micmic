@@ -8,7 +8,8 @@ fn action(what: &str) -> (Option<&'static str>, &'static str) {
     match what {
         "Virtual mic" => (Some("driver_install"), "Install"),
         "Login item" => (Some("login_set"), "Start at login"),
-        "Running" => (Some("save"), "Start micmic"),
+        // Not "save": Check must not send the unsaved draft to callers.
+        "Running" => (Some("start"), "Start micmic"),
         "Settings" => (Some("config_reset"), "Back up and start fresh"),
         _ => (None, ""),
     }

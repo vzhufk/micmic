@@ -136,7 +136,7 @@ impl App {
                 .map(|l| l.name.clone())
         });
         let recent = match (&i.meter, mic) {
-            (Some((_, m)), Some(mic)) => m.recent(&mic),
+            (Some((_, _, m)), Some(mic)) => m.recent(&mic),
             _ => Vec::new(),
         };
         let now = bands(&recent, crate::ports::METER_SR as f32);

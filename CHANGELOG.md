@@ -4,6 +4,16 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+### Added
+- A desktop app (Tauri 2) in `app/`, built from source with `cargo tauri build`: first-time setup, mics, the sound editor, profiles, guided tuning with a pasted AI answer, and a tray menu, in eleven languages. Unsigned, not part of releases, tried only against the simulated computer.
+
+### Changed
+- `micmic` with no command prints the help. `micmic run` in a terminal shows the live level line and takes its single keys line by line.
+- `--plain` now only affects `doctor` and `run`.
+
+### Removed
+- The terminal home screen, the `micmic run` panel and the terminal first-run setup (with the mouse support and "Hear myself"). The commands and the desktop app do the same; `micmic run --out "Your headphones"` lets you hear yourself.
+
 ## [2.0.0]
 
 ### Added

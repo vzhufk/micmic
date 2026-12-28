@@ -30,3 +30,6 @@
 |---|---|
 | `CLAUDE.md`'s "no graphical UI" rule is updated as part of this run | The owner asked for a window |
 | Time box | 4 hours. Core screens first; whatever does not fit stays listed in tasks |
+| `micmic run` in a terminal prints lines and a live level line; "Hear myself" (`h`) went with the panel | CLI commands only; `micmic run --out` headphones does the same |
+| `adaptive` keeps printing from the library | Its printers use private state; moving them was not cheap |
+| `docs/UI.md` removed | It described only the removed screens |

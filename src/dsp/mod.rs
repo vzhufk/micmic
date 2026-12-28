@@ -169,6 +169,12 @@ pub struct NoiseFloor {
     pub db: f32,
 }
 
+impl Default for NoiseFloor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl NoiseFloor {
     const RISE_DB_PER_SEC: f32 = 3.0;
     const MIN_DB: f32 = -80.0;

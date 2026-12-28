@@ -68,7 +68,7 @@ pub fn pactl_works() -> bool {
 pub fn gather(host: &cpal::Host, store: &Store) -> Facts {
     Facts {
         control: store.read_control(),
-        inputs: crate::real_inputs(host),
+        inputs: crate::supervisor::real_inputs(host),
         outputs: devices::outputs(host).into_iter().map(|(n, _)| n).collect(),
         names: devices::names(host),
         pactl: pactl_works(),

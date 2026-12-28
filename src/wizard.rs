@@ -8,11 +8,14 @@
 use crate::autostart::{self, Login};
 use crate::check;
 use crate::devices::{self, is_cable};
+use crate::draft::verify;
 use crate::engine::{self, Control, Res};
 use crate::home::{self, Line, Style, bold, plain, selected, wrap};
 use crate::keys::{self, Key};
 use crate::plain as lines;
-use crate::service::{self, Status};
+use crate::service;
+#[cfg(test)]
+use crate::service::Status;
 use crate::store::Store;
 use crate::ui::{self, Button, Page, Part, Signal, Tone, button};
 use std::time::{Duration, Instant};
@@ -139,43 +142,6 @@ pub fn press(step: Step, k: Key, cur: usize, len: usize) -> Press {
         (Step::Login, _) if chosen => Press::Finish(cur == 0),
         _ => Press::Stay,
     }
-}
-
-/// Does the status prove that callers get micmic with `c`, saved at `saved_at`?
-/// The name of the microphone to pick, or why not (yet).
-pub fn verify(s: Option<&Status>, c: &Control, saved_at: u64) -> Result<String, String> {
-    let s = s.ok_or("micmic is not running.")?;
-    if s.updated <= saved_at {
-        return Err("No sign of life from micmic since saving.".into());
-    }
-    if !s.waiting.is_empty() {
-        return Err(format!("micmic is waiting for devices: {}", s.waiting));
-    }
-    if !check::reaches_callers(&s.output, &c.out) {
-        return Err(format!(
-            "micmic plays to {:?}, which callers do not get.",
-            s.output
-        ));
-    }
-    if s.muted {
-        return Err("micmic is muted: `micmic unmute` turns it on.".into());
-    }
-    let fixed = (!c.auto && !c.blend).then(|| c.mics.get(c.fixed)).flatten();
-    if !home::applied(s, c) || fixed.is_some_and(|m| m.name != s.mic) {
-        return Err("The running micmic has not taken up these settings.".into());
-    }
-    if s.in_db <= -99.0 {
-        return Err(if cfg!(target_os = "macos") {
-            "micmic runs but hears only silence: allow the microphone in System Settings > \
-             Privacy & Security > Microphone, and check the mic is not muted."
-                .into()
-        } else {
-            "micmic runs but hears only silence: check the mic is not muted and that apps may \
-             use it (the system's privacy settings)."
-                .into()
-        });
-    }
-    Ok(s.call_mic())
 }
 
 fn body(text: &str, style: Style, w: usize) -> impl Iterator<Item = Line> {
@@ -605,7 +571,7 @@ fn mic(host: &cpal::Host, c: &mut Control) -> Res<bool> {
         }
         if let Some(i) = chosen {
             let name = i.checked_sub(1).and_then(|k| names.get(k));
-            home::put_mic(c, name.map(String::as_str))?;
+            crate::draft::put_mic(c, name.map(String::as_str))?;
             return Ok(true);
         }
     }
@@ -651,7 +617,7 @@ fn mic_plain(host: &cpal::Host, c: &mut Control) -> Res<bool> {
             Some(i) if i == names.len() + 1 => {}
             Some(i) => {
                 let name = i.checked_sub(1).and_then(|k| names.get(k));
-                home::put_mic(c, name.map(String::as_str))?;
+                crate::draft::put_mic(c, name.map(String::as_str))?;
                 return Ok(true);
             }
         }
@@ -666,10 +632,10 @@ fn tune(host: &cpal::Host, store: &Store, c: &mut Control) -> Res<()> {
         home::restore();
     }
     println!();
-    let r = crate::doctor::run(
+    let r = crate::doctor_cli::run(
         host,
         store,
-        crate::doctor::Opts {
+        crate::doctor_cli::Opts {
             mic: Some("mix"),
             phones: None,
         },

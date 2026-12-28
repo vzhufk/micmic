@@ -70,7 +70,7 @@ pub fn turn_on(store: &Store) -> Res<()> {
 }
 
 /// Will micmic really start at the next login?
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Login {
     Off,
     On,

@@ -366,6 +366,8 @@ impl Heartbeat {
 // --- The log of a background run ---
 
 static LOG: OnceLock<PathBuf> = OnceLock::new();
+/// How a message reaches the terminal (the binary sets one that works in raw mode).
+pub static SAY: OnceLock<fn(&str)> = OnceLock::new();
 
 /// Send what this run says to `micmic.log` (for `run --background`, whose output
 /// goes nowhere). Empties a log over 1 MB first, and logs a crash.
@@ -402,7 +404,10 @@ pub fn say(msg: &str) {
     if LOG.get().is_some() {
         log_line(msg);
     } else {
-        crate::keys::say(msg);
+        match SAY.get() {
+            Some(say) => say(msg),
+            None => println!("{msg}"),
+        }
     }
 }
 
@@ -699,6 +704,35 @@ pub fn status_cmd(store: &Store) -> bool {
     }
     println!("{CHANGE_HINT}");
     true
+}
+
+/// What the `micmic run` keys change outside config.json: an output used for this
+/// run only (headphones), and a request to reopen the devices.
+/// The supervisor fills in the output open now and why nothing is (for the panel).
+#[derive(Default)]
+pub struct Live {
+    pub monitor: std::sync::Mutex<Option<String>>,
+    pub reopen: std::sync::atomic::AtomicBool,
+    /// (output open now, why none is, mic call apps pick): set by the supervisor.
+    pub device: std::sync::Mutex<(String, String, String)>,
+    /// Another micmic feeds the virtual mic, so this run sends nothing (`service::held_off`).
+    pub held: std::sync::atomic::AtomicBool,
+}
+
+impl Live {
+    pub fn monitor(&self) -> Option<String> {
+        self.monitor.lock().ok().and_then(|m| m.clone())
+    }
+
+    pub fn device(&self) -> (String, String, String) {
+        self.device.lock().map(|d| d.clone()).unwrap_or_default()
+    }
+
+    pub fn set_device(&self, output: &str, waiting: &str, call: &str) {
+        if let Ok(mut d) = self.device.lock() {
+            *d = (output.to_string(), waiting.to_string(), call.to_string());
+        }
+    }
 }
 
 #[cfg(test)]

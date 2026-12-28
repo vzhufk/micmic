@@ -6,7 +6,7 @@ use std::sync::Arc;
 /// Fade at the start and end of the take, so the edges do not click.
 const FADE_SECS: f32 = 0.02;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Clip {
     pub mics: Vec<Vec<f32>>,
     /// Device names; settings are looked up by name when the take is played.
@@ -17,6 +17,10 @@ pub struct Clip {
 }
 
 impl Clip {
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn len(&self) -> usize {
         self.mics.first().map_or(0, Vec::len)
     }

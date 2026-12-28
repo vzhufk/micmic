@@ -59,6 +59,8 @@ const state = {
   login: true,
   adaptive: false,
 };
+// The driver is missing on the screens that come before, or complain about, its install.
+state.installed = !['Language', 'Welcome', 'InstallMac', 'InstallWin', 'ENoBrew', 'EPactl'].includes(want);
 let saved = structuredClone(state);
 
 if (want === 'ENoMic') Object.assign(state, { active_mic: null, level_db: -100, mics: [] });
@@ -160,7 +162,7 @@ export const demoAnswer = () => {
 };
 
 const checkItems = () => {
-  const installed = !['Welcome', 'InstallMac', 'InstallWin'].includes(want) || state.installed;
+  const { installed } = state;
   return [
     { id: 'os', status: 'ok', title: 'Operating system', note: { macos: 'macOS, supported', windows: 'Windows, supported', linux: 'Linux, supported' }[state.os] },
     { id: 'mics', status: state.mics.length ? 'ok' : 'bad', title: 'Microphones', note: `${state.mics.length} found` },

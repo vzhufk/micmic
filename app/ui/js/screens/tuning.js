@@ -244,7 +244,7 @@ const AskAI = screen(() => {
       h('span', { class: 'dim' }, t('Settings and measured numbers only. No audio leaves this computer.'))),
     card({},
       h('h2', null, `2 · ${t('Paste the answer: commands or a profile')}`),
-      h('textarea', { class: 'code', 'aria-label': t('The AI answer'), spellcheck: 'false', value: app.ai?.text || '', oninput: (e) => { app.local.answer = e.target.value; app.render(); } }),
+      h('textarea', { class: 'code', 'aria-label': t('The AI answer'), spellcheck: 'false', value: app.local.answer ?? app.ai?.text ?? '', oninput: (e) => { app.local.answer = e.target.value; app.render(); } }),
       h('span', { class: 'dim' }, t('micmic reads the settings from it. It never runs what you paste.'))),
     foot(btn(`← ${t('Back')}`, () => go('Compare')), grow(),
       btn(`${t('Check answer')} →`, async () => {

@@ -67,6 +67,8 @@ pub trait Audio: Send + Sync {
 pub enum Open {
     DriverPage,
     SoundSettings,
+    /// Where the system lists what starts at login.
+    LoginItems,
     File(PathBuf),
 }
 

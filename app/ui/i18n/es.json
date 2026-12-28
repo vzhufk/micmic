@@ -539,5 +539,12 @@
  "Audio gaps": "Cortes de audio",
  "BLOCKED": "BLOQUEADO",
  "CHECK THIS": "REVISA ESTO",
- "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Por favor, instalen VB-Cable (vb-audio.com) en este equipo. Se necesitan permisos de administrador."
+ "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Por favor, instalen VB-Cable (vb-audio.com) en este equipo. Se necesitan permisos de administrador.",
+ "For information": "Información",
+ "In progress": "En curso",
+ "about 1 min": "alrededor de 1 min",
+ "your pace": "a tu ritmo",
+ "3 seconds of silence for the room, then five short lines, one at a time. You can re-record any.": "3 segundos de silencio para la sala y luego cinco líneas cortas, una a una. Puedes repetir cualquiera.",
+ "micmic measures noise, tone, sharp \"s\" sounds and pops, and says it in plain words.": "micmic mide ruido, tono, sonidos «s» fuertes y golpes, y lo dice en palabras sencillas.",
+ "Listen to now and proposed at the same loudness. Apply it, or keep what you have. Undo any time.": "Escucha el actual y el propuesto al mismo volumen. Aplica o quédate con el tuyo. Se puede deshacer."
 }

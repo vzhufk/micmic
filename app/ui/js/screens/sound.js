@@ -150,7 +150,7 @@ function view() {
   return page(head,
     card({},
       h('div', { class: 'row' },
-        h('h2', { class: 'grow' }, t('Equaliser · talk, then drag points until the bars fill the ghosts')),
+        h('h2', { class: 'grow', style: 'flex:1 1 260px' }, t('Equaliser · talk, then drag points until the bars fill the ghosts')),
         h('span', { class: 'mono dim' }, t('keys: Tab, then ↑↓ level, ←→ pitch')),
         h('span', { class: 'mono amb' }, `▮ ${t('you, live')}`),
         h('span', { class: 'mono dim' }, `▯ ${t('ghost: clear speech')}`),

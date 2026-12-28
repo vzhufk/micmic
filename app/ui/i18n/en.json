@@ -539,5 +539,12 @@
  "Audio gaps": "Audio gaps",
  "BLOCKED": "BLOCKED",
  "CHECK THIS": "CHECK THIS",
- "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights."
+ "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.",
+ "For information": "For information",
+ "In progress": "In progress",
+ "about 1 min": "about 1 min",
+ "your pace": "your pace",
+ "3 seconds of silence for the room, then five short lines, one at a time. You can re-record any.": "3 seconds of silence for the room, then five short lines, one at a time. You can re-record any.",
+ "micmic measures noise, tone, sharp \"s\" sounds and pops, and says it in plain words.": "micmic measures noise, tone, sharp \"s\" sounds and pops, and says it in plain words.",
+ "Listen to now and proposed at the same loudness. Apply it, or keep what you have. Undo any time.": "Listen to now and proposed at the same loudness. Apply it, or keep what you have. Undo any time."
 }

@@ -539,5 +539,12 @@
  "Audio gaps": "Розриви звуку",
  "BLOCKED": "БЛОКУЄ",
  "CHECK THIS": "ПЕРЕВІРТЕ",
- "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Встановіть, будь ласка, VB-Cable (vb-audio.com) на цей комп'ютер. Потрібні права адміністратора."
+ "Please install VB-Cable (vb-audio.com) on this computer. It needs administrator rights.": "Встановіть, будь ласка, VB-Cable (vb-audio.com) на цей комп'ютер. Потрібні права адміністратора.",
+ "For information": "Довідка",
+ "In progress": "Триває",
+ "about 1 min": "близько 1 хв",
+ "your pace": "у своєму темпі",
+ "3 seconds of silence for the room, then five short lines, one at a time. You can re-record any.": "3 секунди тиші для кімнати, потім п'ять коротких рядків по одному. Будь-який можна перезаписати.",
+ "micmic measures noise, tone, sharp \"s\" sounds and pops, and says it in plain words.": "micmic вимірює шум, тон, різкі «s» і вибухові звуки та пояснює простими словами.",
+ "Listen to now and proposed at the same loudness. Apply it, or keep what you have. Undo any time.": "Послухайте «зараз» і «пропозицію» на однаковій гучності. Застосуйте або лишіть як є. Відмінити можна будь-коли."
 }

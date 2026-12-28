@@ -15,18 +15,21 @@
 //! that end the process.
 
 use crate::autostart::Login;
-use crate::cli::{self, Act, Pick, RunKeys};
+use crate::cli::{self, Act, RunKeys};
 use crate::devices::{self, is_cable, outputs};
-use crate::engine::{self, Control, MAX_MICS, MicCfg, Res, Shared};
+use crate::draft::*;
+use crate::engine::{self, Control, Res, Shared};
+#[cfg(test)]
+use crate::engine::{MAX_MICS, MicCfg};
 use crate::keys::{self, Key};
 use crate::plain;
+#[cfg(test)]
 use crate::profile::Profile;
 use crate::service::{self, Status};
 use crate::store::Store;
 use crate::ui::{self, Button, HomeView, Page, Part, Signal, Tone, button};
 use crate::wizard;
 use ratatui::{Frame, Terminal, backend::CrosstermBackend};
-use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once};
@@ -338,117 +341,6 @@ pub fn now_playing(s: Option<&Status>, idle: Signal) -> Now {
     }
 }
 
-// --- The draft: pure changes to a Control ---
-
-/// What putting a profile on the mixed mic changed besides its voice.
-#[derive(Debug, Default, PartialEq)]
-pub struct Put {
-    /// The profile also set the mics, mixing and output.
-    pub setup: bool,
-    /// Mics whose own voice chain was turned off.
-    pub cleared: Vec<String>,
-    /// Bypass was on and is off now.
-    pub bypass_off: bool,
-}
-
-/// Put a profile (`None`: no processing) on the mixed mic, the one layer callers hear
-/// from the home screen. Every mic's own chain goes off, so only one profile runs,
-/// and bypass goes off, so it is heard.
-pub fn put_profile(c: &mut Control, chosen: Option<(&str, &Profile)>) -> Put {
-    let setup = match chosen {
-        Some((id, p)) => {
-            p.apply(c);
-            c.profile = id.to_string();
-            p.setup.is_some()
-        }
-        None => {
-            c.voice = false;
-            c.profile.clear();
-            false
-        }
-    };
-    let mut cleared = Vec::new();
-    for m in c.mics.iter_mut().filter(|m| m.voice) {
-        m.voice = false;
-        cleared.push(m.name.clone());
-    }
-    Put {
-        setup,
-        cleared,
-        bypass_off: std::mem::replace(&mut c.bypass, false),
-    }
-}
-
-/// The message after `put_profile`.
-pub fn put_note(name: &str, put: &Put) -> String {
-    let mut s = format!("Profile: {name}.");
-    if put.setup {
-        s += " It also set the mics and output.";
-    }
-    if !put.cleared.is_empty() {
-        s += &format!(
-            " Also turned off {}'s own profile so only one runs.",
-            put.cleared.join(" and ")
-        );
-    }
-    if put.bypass_off {
-        s += " Bypass is off.";
-    }
-    s
-}
-
-/// Use one mic (`None`: the clearest automatically). A connected mic micmic does
-/// not know yet is added, out of the mix.
-pub fn put_mic(c: &mut Control, mic: Option<&str>) -> Result<(), String> {
-    let Some(name) = mic else {
-        (c.auto, c.blend) = (true, false);
-        return Ok(());
-    };
-    let k = match c.mics.iter().position(|m| m.name == name) {
-        Some(k) => k,
-        None if c.mics.len() < MAX_MICS => {
-            c.mics.push(MicCfg {
-                name: name.to_string(),
-                on: false,
-                ..Default::default()
-            });
-            c.mics.len() - 1
-        }
-        None => {
-            return Err(format!(
-                "micmic takes up to {MAX_MICS} mics; drop one with `micmic setup mics=...`."
-            ));
-        }
-    };
-    (c.auto, c.blend, c.fixed) = (false, false, k);
-    Ok(())
-}
-
-/// The mic after the one in use, in the order: automatic, then each connected mic.
-pub fn next_mic(c: &Control, real: &[String]) -> Option<String> {
-    let cur = if c.auto || c.blend {
-        None
-    } else {
-        c.mics
-            .get(c.fixed)
-            .and_then(|m| real.iter().position(|n| *n == m.name))
-    };
-    match cur {
-        Some(i) => real.get(i + 1).cloned(),
-        None => real.first().cloned(),
-    }
-}
-
-/// Outputs to offer for callers: the virtual cables call apps can pick as a mic.
-/// A BlackHole that micmic's own device stands for is left out: they are one mic.
-pub fn output_choices(outs: &[String]) -> Vec<String> {
-    let hidden = devices::wrapped(outs);
-    outs.iter()
-        .filter(|n| devices::is_cable(n) && Some(n.as_str()) != hidden)
-        .cloned()
-        .collect()
-}
-
 /// The name "Automatic" plays to now.
 fn auto_name(outs: &[String]) -> Option<String> {
     let pairs: Vec<(String, ())> = outs.iter().map(|n| (n.clone(), ())).collect();
@@ -468,51 +360,6 @@ pub fn install_hint() -> &'static str {
     }
 }
 
-/// Same settings (as saved).
-pub fn same(a: &Control, b: &Control) -> bool {
-    serde_json::to_value(a).ok() == serde_json::to_value(b).ok()
-}
-
-/// config.json to write: `disk` as it is now, with every top-level setting the
-/// draft changed from `base` (what the draft started from).
-pub fn merge(disk: &Control, base: &Control, draft: &Control) -> Control {
-    let (Ok(Value::Object(mut d)), Ok(Value::Object(b)), Ok(Value::Object(n))) = (
-        serde_json::to_value(disk),
-        serde_json::to_value(base),
-        serde_json::to_value(draft),
-    ) else {
-        return draft.clone();
-    };
-    for (k, v) in n {
-        if b.get(&k) != Some(&v) {
-            d.insert(k, v);
-        }
-    }
-    let mut c: Control = serde_json::from_value(Value::Object(d)).unwrap_or_else(|_| draft.clone());
-    c.fixed = c.fixed.min(c.mics.len().saturating_sub(1));
-    c
-}
-
-fn mode_word(c: &Control) -> &'static str {
-    if c.blend {
-        "overlay"
-    } else if c.auto {
-        "auto"
-    } else {
-        "fixed"
-    }
-}
-
-/// Does the running micmic's status show `c` (saved just now)?
-pub fn applied(s: &Status, c: &Control) -> bool {
-    let own = c.mics.iter().filter(|m| m.voice).map(|m| m.name.as_str());
-    s.profile == c.profile
-        && s.bypass == c.bypass
-        && s.mode == mode_word(c)
-        && s.mic_profiles.iter().map(|m| m.mic.as_str()).eq(own)
-        && (c.out.is_empty() || !is_cable(&c.out) || !s.waiting.is_empty() || s.output == c.out)
-}
-
 /// The answer to "Save first?".
 #[derive(Debug, PartialEq)]
 pub enum Answer {
@@ -527,16 +374,6 @@ pub fn answer(k: Key) -> Option<Answer> {
         Key::Char('d' | 'n') => Some(Answer::Discard),
         Key::Quit | Key::Char('b') => Some(Answer::Back),
         _ => None,
-    }
-}
-
-/// What the headphone preview runs: the draft, to `phones`, never muted.
-pub fn preview_control(draft: &Control, phones: &str, bypass: bool) -> Control {
-    Control {
-        out: phones.to_string(),
-        muted: false,
-        bypass,
-        ..draft.clone()
     }
 }
 
@@ -1044,7 +881,7 @@ impl Home<'_> {
         self.base = c.clone();
         self.draft = c;
         self.seen = crate::mtime(self.store);
-        self.picks = cli::picks(self.store, &self.store.ranking().unwrap_or_default());
+        self.picks = crate::draft::picks(self.store, &self.store.ranking().unwrap_or_default());
     }
 
     fn dirty(&self) -> bool {
@@ -1697,10 +1534,10 @@ impl Home<'_> {
         }
         println!();
         // "mix": the mixed mic, what callers hear; no question which mic.
-        let r = crate::doctor::run(
+        let r = crate::doctor_cli::run(
             self.host,
             self.store,
-            crate::doctor::Opts {
+            crate::doctor_cli::Opts {
                 mic: Some("mix"),
                 phones: self.phones.as_deref(),
             },
@@ -1909,7 +1746,7 @@ const RUN_FIRST: usize = 2;
 /// The `micmic run` window in a terminal: keys (`cli::RunKeys`) and a panel redrawn
 /// in place. The supervisor's messages land on its message line (`keys::say`).
 /// `notice`: what `run` had to say at start, shown until the first key.
-pub fn run_panel(store: Store, live: Arc<cli::Live>, shared: Arc<Shared>, mut notice: String) {
+pub fn run_panel(store: Store, live: Arc<service::Live>, shared: Arc<Shared>, mut notice: String) {
     let Some(k) = RunKeys::new(store.clone(), live.clone()) else {
         return;
     };
@@ -2072,7 +1909,7 @@ pub struct RunNow {
     pub hearing: Option<String>,
 }
 
-fn run_now(k: &RunKeys, live: &cli::Live, shared: &Shared, list: bool, notice: &str) -> RunNow {
+fn run_now(k: &RunKeys, live: &service::Live, shared: &Shared, list: bool, notice: &str) -> RunNow {
     let c = shared.control();
     let (output, waiting, call) = live.device();
     let (id, on) = k.now(&c);
@@ -2519,7 +2356,7 @@ mod tests {
     fn rows_name_the_profile_and_mic() {
         let dir = std::env::temp_dir().join(format!("micmic-home-{}", std::process::id()));
         let store = Store::new(dir.clone());
-        let picks = cli::picks(&store, &Default::default());
+        let picks = crate::draft::picks(&store, &Default::default());
         let mut c = control();
         assert!(profile_text(&store, &c, &picks).contains("bypass on"));
         let p = preset("podcast");
@@ -2663,7 +2500,7 @@ mod gallery {
             login: Some(Login::On),
             asking: None,
             help: false,
-            picks: cli::picks(&store, &Default::default()),
+            picks: crate::draft::picks(&store, &Default::default()),
             inputs: mics.clone(),
             outs: vec!["BlackHole 2ch".into()],
             names: vec!["BlackHole 2ch".into()],

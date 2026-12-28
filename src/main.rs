@@ -1,89 +1,34 @@
-mod adaptive;
-mod analyze;
-mod autostart;
-mod check;
+//! The `micmic` command line: parsing, printing and keys over the core (`lib.rs`).
+
 mod cli;
-mod devices;
-mod doctor;
-mod dsp;
-mod engine;
+mod doctor_cli;
 mod home;
 mod keys;
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-mod linux_mic;
-#[cfg(target_os = "macos")]
-mod mac_mic;
-mod options;
-mod picker;
 mod plain;
-mod profile;
-mod service;
-#[cfg(debug_assertions)]
-mod sim;
-mod store;
-mod take;
 mod ui;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod win_mic;
 mod wizard;
 
-/// Test-only allocator that counts allocations per thread, so tests can prove
-/// the audio path does not allocate.
-#[cfg(test)]
-mod alloc_count {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
-
-    thread_local! {
-        static COUNT: Cell<usize> = const { Cell::new(0) };
-    }
-
-    struct Counting;
-
-    fn bump() {
-        let _ = COUNT.try_with(|c| c.set(c.get() + 1));
-    }
-
-    // SAFETY: forwards every call unchanged to the system allocator.
-    unsafe impl GlobalAlloc for Counting {
-        unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-            bump();
-            unsafe { System.alloc(l) }
-        }
-        unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-            unsafe { System.dealloc(p, l) }
-        }
-        unsafe fn realloc(&self, p: *mut u8, l: Layout, new: usize) -> *mut u8 {
-            bump();
-            unsafe { System.realloc(p, l, new) }
-        }
-    }
-
-    #[global_allocator]
-    static A: Counting = Counting;
-
-    pub fn get() -> usize {
-        COUNT.with(|c| c.get())
-    }
-}
-
-/// The folder of the simulated computer of the end-to-end tests (`sim`), if one is in
-/// use. Always `None` in a release build.
-pub fn simulated() -> Option<std::path::PathBuf> {
-    #[cfg(debug_assertions)]
-    return sim::dir();
-    #[cfg(not(debug_assertions))]
-    None
-}
-
 use clap::{Parser, Subcommand};
-use devices::{find, inputs, is_virtual, outputs};
-use engine::{MAX_MICS, MicCfg, MicDev, Res, Running, Shared};
+use engine::{MAX_MICS, MicCfg, Res, Shared};
+#[cfg(target_os = "macos")]
+use micmic::mac_mic;
+// The core's modules, so the terminal modules can name them as `crate::...`.
+#[cfg(target_os = "linux")]
+use micmic::linux_mic;
+use micmic::simulated;
+use micmic::supervisor::{
+    Hooks, mic_devs, mtime, name_old_mics, real_inputs, reselect, settle_mics, supervise,
+};
+use micmic::{
+    adaptive, analyze, autostart, check, devices, doctor, draft, dsp, engine, options, profile, service,
+    store, take, text, win_mic,
+};
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime};
 use store::Store;
+
+use devices::{find, inputs, is_virtual, outputs};
 
 /// Pick the clearest of several mics, level and clean the voice, send it to a virtual mic.
 ///
@@ -221,9 +166,6 @@ enum Cmd {
     },
 }
 
-/// Linux: MicMic was made at start (`linux_mic`), so "auto" plays to the sound server.
-static LINUX_MICMIC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
 fn main() {
     if let Err(e) = real_main() {
         eprintln!("error: {e}");
@@ -232,6 +174,7 @@ fn main() {
 }
 
 fn real_main() -> Res<()> {
+    let _ = service::SAY.set(keys::say);
     let host = devices::host();
     let store = Store::default_location();
     let Cli { plain, cmd } = Cli::parse();
@@ -316,11 +259,11 @@ fn real_main() -> Res<()> {
             cli::profile(&store, cmd)
         }
         Cmd::Adaptive { cmd } => adaptive::run(&store, cmd),
-        Cmd::Doctor { undo: true, .. } => doctor::undo(&store),
-        Cmd::Doctor { mic, phones, .. } => doctor::run(
+        Cmd::Doctor { undo: true, .. } => doctor_cli::undo_cmd(&store),
+        Cmd::Doctor { mic, phones, .. } => doctor_cli::run(
             &host,
             &store,
-            doctor::Opts {
+            doctor_cli::Opts {
                 mic: mic.as_deref(),
                 phones: phones.as_deref(),
             },
@@ -439,7 +382,9 @@ fn real_main() -> Res<()> {
             #[cfg(target_os = "linux")]
             if control.out.is_empty() {
                 match linux_mic::ensure() {
-                    Ok(()) => LINUX_MICMIC.store(true, Ordering::Relaxed),
+                    Ok(()) => {
+                        micmic::supervisor::LINUX_MICMIC.store(true, std::sync::atomic::Ordering::Relaxed)
+                    }
                     Err(e) => notice.push(e.to_string()),
                 }
             }
@@ -470,7 +415,7 @@ fn real_main() -> Res<()> {
                      Every day: `micmic start` runs it in the background instead."
                 );
             }
-            let live = Arc::new(cli::Live {
+            let live = Arc::new(service::Live {
                 monitor: std::sync::Mutex::new(monitor),
                 ..Default::default()
             });
@@ -484,12 +429,16 @@ fn real_main() -> Res<()> {
             if background {
                 adaptive::spawn(store.clone(), shared.clone());
             }
+            let meter = !panel && !quiet && !background && tty_out;
             supervise(
                 &host,
                 &shared,
                 &store,
                 &live,
-                !panel && !quiet && !background && tty_out,
+                Hooks {
+                    meter: meter.then_some(print_meter as fn(&Shared)),
+                    on_exit: home::restore,
+                },
                 background,
             )
         }
@@ -513,171 +462,6 @@ fn leave_own_console() {
             FreeConsole();
         }
     }
-}
-
-/// Every input that is not a virtual cable, up to `MAX_MICS`.
-pub fn real_inputs(host: &cpal::Host) -> Vec<String> {
-    inputs(host)
-        .into_iter()
-        .map(|(n, _)| n)
-        .filter(|n| !is_virtual(n))
-        .take(MAX_MICS)
-        .collect()
-}
-
-/// The mics named, in that order, keeping the settings of those already set up.
-pub fn reselect(old: &[MicCfg], names: &[String]) -> Vec<MicCfg> {
-    names
-        .iter()
-        .take(MAX_MICS)
-        .map(|n| {
-            old.iter()
-                .find(|m| &m.name == n)
-                .cloned()
-                .unwrap_or_else(|| MicCfg {
-                    name: n.clone(),
-                    ..Default::default()
-                })
-        })
-        .collect()
-}
-
-pub fn mtime(store: &Store) -> Option<SystemTime> {
-    std::fs::metadata(store.config_path())
-        .and_then(|m| m.modified())
-        .ok()
-}
-
-/// Opens the selected devices and keeps them open: picks up changes to config.json
-/// (from `micmic set` and friends), rebuilds when the device selection changes or a
-/// stream fails (device unplugged), and retries every few seconds while nothing opens.
-/// `live`: what the keys change outside config.json (an output for this run only,
-/// requests to reopen the devices). Writes the heartbeat (`service::Heartbeat`) and
-/// exits with 0 when `micmic stop` asks. Only one micmic feeds the virtual mic: while
-/// another one does (`service::held_off`), this one opens nothing and says why.
-fn supervise(
-    host: &cpal::Host,
-    shared: &Arc<Shared>,
-    store: &Store,
-    live: &cli::Live,
-    meter: bool,
-    background: bool,
-) -> ! {
-    let mut last_msg = String::new();
-    let mut say = |msg: String| {
-        if msg != last_msg {
-            service::say(&msg);
-            last_msg = msg;
-        }
-    };
-    let mut seen = mtime(store);
-    let mut beat = service::Heartbeat::new(store, background);
-    let me = std::process::id();
-    // Would this run feed the call apps (its output is the virtual mic)?
-    let wants = || service::feeds_callers(&shared.control().out, live.monitor().is_some());
-    // Why it must not now: another micmic feeds them (checked every tick).
-    let held = || service::held_off(service::status(store).as_ref(), service::now(), me, wants());
-    loop {
-        let why = held();
-        // No mic was there when the run began (at login, devices can be late).
-        let mut c = shared.control();
-        if c.mics.is_empty() && settle_mics(&mut c, &real_inputs(host)) {
-            shared.set_control(c);
-        }
-        // Selected mics not connected when the devices were opened.
-        let mut missing = 0;
-        let (running, out_name, waiting) = match &why {
-            Some(why) => {
-                say(format!("Not feeding callers: {why}"));
-                (None, String::new(), why.clone())
-            }
-            None => match open(host, shared) {
-                Ok((run, out_name, msg)) => {
-                    say(msg);
-                    missing = mic_devs(host, &shared.control()).1.len();
-                    (Some(run), out_name, String::new())
-                }
-                Err(e) => {
-                    say(format!("waiting for devices: {e}"));
-                    (None, String::new(), e.to_string())
-                }
-            },
-        };
-        live.held.store(why.is_some(), Ordering::Relaxed);
-        beat.call = if out_name.is_empty() {
-            String::new()
-        } else {
-            devices::call_mic(&out_name, &devices::names(host))
-        };
-        live.set_device(&out_name, &waiting, &beat.call);
-        beat.beat(store, shared, &out_name, &waiting, wants() && why.is_none(), true);
-        let mut waited = 0;
-        loop {
-            std::thread::sleep(Duration::from_millis(250));
-            waited += 1;
-            let why_now = held();
-            let feeds = wants() && why_now.is_none();
-            if beat.stop_asked(store, feeds) {
-                drop(running);
-                service::quit(store);
-                home::restore();
-                service::say("Stopped (`micmic stop`).");
-                std::process::exit(0);
-            }
-            // Another micmic began feeding callers, or the one that did is gone.
-            if why_now.is_some() != why.is_some() {
-                break;
-            }
-            beat.beat(store, shared, &out_name, &waiting, feeds, false);
-            if meter && running.is_some() && waited % 2 == 0 {
-                print_meter(shared);
-            }
-            let now = mtime(store);
-            let asked = live.reopen.swap(false, Ordering::Relaxed);
-            if now != seen || asked {
-                seen = now;
-                if reload(shared, store, live.monitor().as_deref(), background) {
-                    break;
-                }
-            }
-            // A mic that shows up late (USB or Bluetooth after login) joins.
-            let joined =
-                missing > 0 && waited % 20 == 0 && mic_devs(host, &shared.control()).1.len() < missing;
-            if joined || shared.stream_failed.load(Ordering::Relaxed) || (running.is_none() && waited >= 12) {
-                break;
-            }
-        }
-        drop(running);
-    }
-}
-
-/// Take in a changed config.json. Returns true when the devices must be reopened.
-/// `background`: never to a real output (`service::background_out`). A file that
-/// cannot be read is said once and the settings in use are kept.
-fn reload(shared: &Shared, store: &Store, monitor: Option<&str>, background: bool) -> bool {
-    let mut new = match store.read_control() {
-        Ok(c) => c,
-        Err(e) => {
-            service::say(&format!("{e} Keeping the settings in use."));
-            return false;
-        }
-    };
-    if background && service::background_out(&new.out).is_some() {
-        new.out.clear();
-    }
-    if let Some(m) = monitor {
-        new.out = m.to_string();
-    }
-    let old = shared.control();
-    let devices = new.out != old.out
-        || new
-            .mics
-            .iter()
-            .map(|m| &m.name)
-            .ne(old.mics.iter().map(|m| &m.name));
-    shared.playback.store(!new.muted, Ordering::Relaxed);
-    shared.set_control(new);
-    devices
 }
 
 /// One line, rewritten in place: which mic is in use, its level, the output level.
@@ -705,18 +489,6 @@ fn print_meter(shared: &Shared) {
         s.chain.level_db.max(-99.0),
     );
     let _ = std::io::stdout().flush();
-}
-
-/// Old configs kept mics by position, without names: name them after the connected
-/// mics in order. With none chosen, choose every real mic (what `run` uses then).
-/// True when anything changed.
-pub fn settle_mics(c: &mut engine::Control, real: &[String]) -> bool {
-    let before = c.mics.clone();
-    name_old_mics(&mut c.mics, real);
-    if c.mics.is_empty() {
-        c.mics = reselect(&[], real);
-    }
-    c.mics != before
 }
 
 /// Make `--mic NAME` work for any connected mic: settle the mics, and add a connected
@@ -755,125 +527,4 @@ fn add_mic(host: &cpal::Host, c: &mut engine::Control, q: &str) -> (bool, Option
         }
     }
     (changed, None)
-}
-
-/// Configs from v0.1 stored per-mic settings by position without names. Give them
-/// the names of the mics v0.1 would have opened, and drop any left over.
-fn name_old_mics(mics: &mut Vec<MicCfg>, names: &[String]) {
-    if mics.iter().all(|m| !m.name.is_empty()) {
-        return;
-    }
-    for (m, n) in mics.iter_mut().zip(names) {
-        if m.name.is_empty() {
-            m.name = n.clone();
-        }
-    }
-    mics.retain(|m| !m.name.is_empty());
-}
-
-/// The mics of `c` that are connected, as `MicDev`s, and the names of those that are not.
-pub fn mic_devs(host: &cpal::Host, c: &engine::Control) -> (Vec<MicDev>, Vec<String>) {
-    let ins = inputs(host);
-    let mut chosen = Vec::new();
-    let mut missing = Vec::new();
-    for (i, m) in c.mics.iter().enumerate().take(MAX_MICS) {
-        match find(&ins, &m.name) {
-            Some((_, d)) => chosen.push(MicDev {
-                cfg: i,
-                name: m.name.clone(),
-                dev: d.clone(),
-            }),
-            None => missing.push(m.name.clone()),
-        }
-    }
-    (chosen, missing)
-}
-
-/// Open the devices: the streams, the output's name and what to say about them.
-fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String)> {
-    let c = shared.control();
-    let (chosen, missing) = mic_devs(host, &c);
-    if chosen.is_empty() {
-        return Err(if c.mics.is_empty() {
-            "no mic selected".into()
-        } else {
-            "none of the selected mics is connected".into()
-        });
-    }
-    let outs = outputs(host);
-    let (out_name, out_dev) = if c.out.is_empty() {
-        devices::auto_output(&outs)
-            .or_else(|| {
-                LINUX_MICMIC
-                    .load(Ordering::Relaxed)
-                    .then(|| linux_mic::output(&outs))
-                    .flatten()
-            })
-            .ok_or("no virtual mic found. Install BlackHole 2ch (Mac) or VB-Cable (Windows), or pass --out")?
-    } else {
-        find(&outs, &c.out).ok_or_else(|| format!("output {:?} not found", c.out))?
-    };
-    let out_name = out_name.clone();
-    let run = engine::start(shared, chosen, out_dev.clone())?;
-    let to = if devices::is_cable(&out_name) {
-        let call = devices::call_mic(&out_name, &devices::names(host));
-        format!("{call} (pick it as the microphone in call apps)")
-    } else {
-        out_name.clone()
-    };
-    let mut msg = format!(
-        "Mics: {}\nOutput: {to}",
-        c.mics
-            .iter()
-            .filter(|m| !missing.contains(&m.name))
-            .map(|m| m.name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    if !missing.is_empty() {
-        msg += &format!("\nNot found: {}", missing.join(", "));
-    }
-    Ok((run, out_name, msg))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reselect_keeps_known_mics_and_adds_new_ones() {
-        let old = vec![
-            MicCfg {
-                name: "A".into(),
-                gain_db: -3.0,
-                ..Default::default()
-            },
-            MicCfg {
-                name: "B".into(),
-                ..Default::default()
-            },
-        ];
-        let new = reselect(&old, &["C".into(), "A".into()]);
-        assert_eq!(new.len(), 2);
-        assert_eq!(new[0].name, "C");
-        assert_eq!(new[0].gain_db, 0.0);
-        assert_eq!(new[1].name, "A");
-        assert_eq!(new[1].gain_db, -3.0);
-    }
-
-    #[test]
-    fn old_nameless_mics_get_names_and_none_means_all() {
-        let real: Vec<String> = vec!["A".into(), "B".into()];
-        // An early config: mics by position, without names.
-        let mut c: engine::Control =
-            serde_json::from_str(r#"{"mics":[{"on":true,"gain_db":-4},{"on":false}]}"#).unwrap();
-        assert!(settle_mics(&mut c, &real));
-        assert_eq!(c.mics[0].name, "A");
-        assert_eq!(c.mics[0].gain_db, -4.0, "old settings are kept");
-        assert_eq!(c.mics[1].name, "B");
-        assert!(!settle_mics(&mut c, &real), "nothing more to do");
-        let mut none = engine::Control::default();
-        assert!(settle_mics(&mut none, &real));
-        assert_eq!(none.mics.len(), 2);
-    }
 }

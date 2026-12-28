@@ -1,5 +1,7 @@
 # Design audit: desktop window screens
 
+**Status:** every finding below was addressed in one pass (hardening, then meter zones by shape, control edges, type size, focus ring, light theme). Item 5 was a false positive: the name field already had a focus ring. Flag images on Windows are left to the app build. Scores are from before the fixes.
+
 Scope: the design screens on the canvas (static HTML), not the Rust app. No formal accessibility target.
 
 | # | Dimension | Score (0-4) | Key finding |

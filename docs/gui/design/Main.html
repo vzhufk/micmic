@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Main</title>
+<link rel="stylesheet" href="style.css">
+<div class="st" style="min-height:860px">
+<main class="main">
+<div style="max-width:1040px;margin:0 auto;width:100%">
+<div style="display:flex;flex-direction:column;gap:16px">
+<header class="row">
+<div class="grow">
+<div class="brand">
+<span class="amb">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3">
+</path>
+</svg>
+</span>micmic</div>
+</div>
+<span class="pill good">
+<span class="dot">
+</span>On air</span>
+<a class="btn" href="Settings.html">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2">
+</path>
+</svg>Settings</a>
+</header>
+<h1 class="sr">Home</h1>
+<section class="card">
+<h2>Input mic</h2>
+<div class="row">
+<details class="dd">
+<summary class="btn">
+<span class="grow">Automatic · now Desk mic</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 9l6 6 6-6">
+</path>
+</svg>
+</summary>
+<div class="menu">
+<button class="btn sel" style="justify-content:flex-start">Automatic · picks the clearest</button>
+<button class="btn" style="justify-content:flex-start">Desk mic</button>
+<button class="btn" style="justify-content:flex-start">Headset</button>
+<button class="btn" style="justify-content:flex-start">Webcam mic</button>
+<button class="btn" style="justify-content:flex-start">Laptop mic</button>
+<button class="btn" style="justify-content:flex-start">Desk setup · mix of 3 mics</button>
+<a class="btn" style="justify-content:flex-start;color:var(--acc);border-color:var(--acc)" href="Mix.html">+ Create mixed mic…</a>
+</div>
+</details>
+<button class="btn">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 3l18 18M9 9v2a3 3 0 0 0 4.5 2.6M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.6 2.8M12 18v3">
+</path>
+</svg>Mute</button>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="meter" role="img" aria-label="your mic level, normal is -42 to -6 dBFS">
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+</div>
+<div class="range" aria-hidden="true">
+<i class="lo" style="width:30.0%">
+</i>
+<i class="ok" style="width:60%">
+</i>
+<i class="hi" style="width:10%">
+</i>
+</div>
+<div class="scale mono" aria-hidden="true">
+<span style="left:0;transform:none">-60</span>
+<span style="left:30.0%">-42</span>
+<span style="left:90.0%">-6</span>
+<span style="left:100%;transform:translateX(-100%)">0</span>
+</div>
+</div>
+</section>
+<section class="card" style="border-color:var(--acc)">
+<div class="row">
+<h2 class="grow">Profile · 17</h2>
+</div>
+<div class="vlist" role="radiogroup" aria-label="Profile" tabindex="0">
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Raw mic</span>
+<span class="dim">No processing</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" checked>
+<span>Warm broadcast</span>
+<span class="dim">Fuller chest, radio style</span>
+<span class="mk amb" role="img" aria-label="Best fit" title="Best fit">★</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Clear for calls</span>
+<span class="dim">Cuts through a call</span>
+<span class="mk amb" role="img" aria-label="Best fit" title="Best fit">★</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>My own</span>
+<span class="dim">Yours · saved yesterday</span>
+<span class="mk" role="img" aria-label="Personalized" title="Personalized">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6">
+</path>
+</svg>
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Adaptive</span>
+<span class="dim">Adjusts as you talk</span>
+<span class="mk" role="img" aria-label="Personalized" title="Personalized">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6">
+</path>
+</svg>
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Bluetooth headset</span>
+<span class="dim">For narrow headsets</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Bright and crisp</span>
+<span class="dim">For muffled voices</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Deep-voice tamer</span>
+<span class="dim">Less boom</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Echoey room</span>
+<span class="dim">Shorter tails</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Headset boom</span>
+<span class="dim">Fewer pops</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>High-voice smoother</span>
+<span class="dim">Softer top</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Laptop-mic rescue</span>
+<span class="dim">Less hollow</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Neutral</span>
+<span class="dim">Light touch</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Noisy room</span>
+<span class="dim">Strong clean-up</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Podcast</span>
+<span class="dim">Even and bright</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Soft-voice lift</span>
+<span class="dim">For quiet speakers</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Steady level</span>
+<span class="dim">No jumps</span>
+<span class="mk">
+</span>
+</label>
+<label class="opt">
+<input type="radio" name="profile" >
+<span>Thin-voice fill</span>
+<span class="dim">More body</span>
+<span class="mk">
+</span>
+</label>
+</div>
+<div class="row">
+<a class="btn sel" href="Level.html">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3">
+</path>
+</svg>Build personalized profile</a>
+<a class="btn" href="NewProfile.html">+ New profile</a>
+<span class="grow">
+</span>
+<a class="btn" href="Sound.html">Edit profile</a>
+</div>
+</section>
+<section class="card">
+<h2>Output</h2>
+<div class="row">
+<details class="dd" style="flex:1 1 280px">
+<summary class="btn">
+<span class="grow">MicMic</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 9l6 6 6-6">
+</path>
+</svg>
+</summary>
+<div class="menu">
+<button class="btn sel" style="justify-content:flex-start">MicMic</button>
+</div>
+</details>
+<label class="sw">Hear myself<input type="checkbox" role="switch">
+</label>
+</div>
+<span class="dim">In your call app pick the microphone <b style="color:var(--ink)">MicMic</b>
+</span>
+</section>
+<div class="row foot">
+<span class="dim grow">Callers keep the old settings until you save.</span>
+<span class="grow">
+</span>
+<button class="btn">Discard</button>
+<button class="btn go" style="min-width:200px">Save settings</button>
+</div>
+</div>
+</div>
+</main>
+</div>

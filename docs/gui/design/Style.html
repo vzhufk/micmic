@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Style</title>
+<link rel="stylesheet" href="style.css">
+<div class="st" style="min-height:1410px">
+<div class="main">
+<h1>Amber, refined</h1>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px">
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--bg)">
+</div>
+<b>Ground</b>
+<span class="mono dim">#12100e</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--card)">
+</div>
+<b>Card</b>
+<span class="mono dim">#1c1916</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--raise)">
+</div>
+<b>Raised</b>
+<span class="mono dim">#26221d</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--line)">
+</div>
+<b>Line</b>
+<span class="mono dim">#342f28</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--ink)">
+</div>
+<b>Text</b>
+<span class="mono dim">#f4efe6</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--dim)">
+</div>
+<b>Quiet text</b>
+<span class="mono dim">#aaa192</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--acc)">
+</div>
+<b>Amber</b>
+<span class="mono dim">#f0a83a</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--soft)">
+</div>
+<b>Amber soft</b>
+<span class="mono dim">#33260f</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--good)">
+</div>
+<b>Good ✓</b>
+<span class="mono dim">#8bd394</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--warn)">
+</div>
+<b>Warn !</b>
+<span class="mono dim">#ffd36e</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--bad)">
+</div>
+<b>Bad ✗</b>
+<span class="mono dim">#ff8674</span>
+</div>
+<div class="card" style="padding:12px;gap:8px">
+<div style="height:64px;border-radius:8px;border:1px solid var(--line);background:var(--low)">
+</div>
+<b>Low level</b>
+<span class="mono dim">#7f93ad</span>
+</div>
+</div>
+<section class="card">
+<h2>Type</h2>
+<p class="dim">No downloads. The first font the computer has wins.</p>
+<div class="line">
+<b style="width:90px">Titles</b>
+<span class="dim">Space Grotesk, Inter, system-ui, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial</span>
+</div>
+<div class="line">
+<b style="width:90px">Body</b>
+<span class="dim">Inter, system-ui, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica Neue, Arial</span>
+</div>
+<div class="line">
+<b style="width:90px">Numbers</b>
+<span class="dim">JetBrains Mono, SF Mono, Menlo, Cascadia Mono, Consolas, Ubuntu Mono, DejaVu Sans Mono</span>
+</div>
+<div style="font:600 26px var(--title)">Space Grotesk · titles</div>
+<div>Inter · body and buttons</div>
+<div class="mono">JetBrains Mono · -23 dBFS · numbers</div>
+</section>
+<section class="card">
+<h2>Window</h2>
+<p>Opens at <b>1120 × 860</b>, or 90% of the screen if that is smaller. Can be resized down to <b>720 × 560</b> and remembers the last size.</p>
+<p class="dim">The content scrolls; the bar with the buttons stays at the bottom. Way back on the left, main action on the far right.</p>
+</section>
+<section class="card">
+<h2>Controls</h2>
+<div class="row">
+<button class="btn go">Primary</button>
+<button class="btn">Secondary</button>
+<button class="btn sel">Selected</button>
+<span class="pill good">
+<span class="dot">
+</span>On air</span>
+</div>
+</section>
+<section class="card">
+<h2>Status marks · one size everywhere</h2>
+<div class="row" style="gap:24px">
+<span class="row" style="gap:8px">
+<span class="mark m-ok" role="img" aria-label="Done">✓</span>Done</span>
+<span class="row" style="gap:8px">
+<span class="mark m-todo" role="img" aria-label="Needs attention">!</span>Needs attention</span>
+<span class="row" style="gap:8px">
+<span class="mark m-bad" role="img" aria-label="Failed">✗</span>Failed</span>
+<span class="row" style="gap:8px">
+<span class="mark m-wait" role="img" aria-label="Waiting">
+</span>Waiting</span>
+<span class="row" style="gap:8px">
+<span class="mark m-busy spin" role="img" aria-label="In progress">
+</span>In progress</span>
+</div>
+</section>
+<section class="card">
+<h2>Level meter · segments, low, normal and high range track, scale</h2>
+<div style="display:flex;flex-direction:column;gap:6px">
+<div class="meter" role="img" aria-label="level, normal is -42 to -6 dBFS">
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i style="background:var(--acc)">
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+<i>
+</i>
+</div>
+<div class="range" aria-hidden="true">
+<i class="lo" style="width:30.0%">
+</i>
+<i class="ok" style="width:60%">
+</i>
+<i class="hi" style="width:10%">
+</i>
+</div>
+<div class="scale mono" aria-hidden="true">
+<span style="left:0;transform:none">-60</span>
+<span style="left:30.0%">-42</span>
+<span style="left:90.0%">-6</span>
+<span style="left:100%;transform:translateX(-100%)">0</span>
+</div>
+</div>
+</section>
+<section class="card">
+<h2>Choices · a switch reads label first, and sits top right of the card it changes</h2>
+<div class="row" style="gap:24px">
+<label class="row">
+<input type="radio" checked> Radio</label>
+<label class="row">
+<input type="checkbox" checked> Checkbox</label>
+<label class="sw">Toggle<input type="checkbox" role="switch" checked>
+</label>
+<input type="range" value="60" style="--p:60%;width:220px" aria-label="Slider">
+</div>
+</section>
+</div>
+</div>

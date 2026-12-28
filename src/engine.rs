@@ -552,6 +552,42 @@ pub fn record(mics: &[MicDev], secs: f32, sr: u32, mut tick: impl FnMut(f32, &[L
     })
 }
 
+/// Open `mics` and hand their new samples (mono, at `sr`) to `tick` twenty times a
+/// second, until it returns false: the app's meters and spectrum. No output.
+pub fn listen(mics: &[MicDev], sr: u32, mut tick: impl FnMut(&[Vec<f32>]) -> bool) -> Res<()> {
+    let failed = Arc::new(AtomicBool::new(false));
+    let mut streams = Vec::new();
+    let mut cons = Vec::new();
+    for m in mics {
+        let cfg = m
+            .dev
+            .default_input_config()
+            .map_err(|e| format!("{}: {e}", m.name))?;
+        let (prod, c) = HeapRb::<f32>::new(sr as usize).split();
+        let st = build_input(&m.dev, &cfg, prod, sr as f64, failed.clone())
+            .map_err(|e| format!("{}: {e}", m.name))?;
+        st.play()?;
+        streams.push(st);
+        cons.push(c);
+    }
+    let mut buf = vec![0.0; sr as usize];
+    let mut new: Vec<Vec<f32>> = vec![Vec::new(); mics.len()];
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        if failed.load(Ordering::Relaxed) {
+            return Err("a mic stopped".into());
+        }
+        for (c, d) in cons.iter_mut().zip(&mut new) {
+            let got = c.pop_slice(&mut buf);
+            d.clear();
+            d.extend_from_slice(&buf[..got]);
+        }
+        if !tick(&new) {
+            return Ok(());
+        }
+    }
+}
+
 /// Play `x` (mono, at `sr`) once on `dev` and return when it has finished, or as
 /// soon as `stop` says so (then true). For listening back to a take, after
 /// recording: no mic is open while it plays.

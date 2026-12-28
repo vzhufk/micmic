@@ -1,0 +1,711 @@
+[
+ {
+  "code": "E1",
+  "screen": "ENoMic",
+  "stage": 0,
+  "reporter": "S",
+  "when": "no microphone",
+  "title": "No microphone found",
+  "why": "micmic needs at least one microphone before it can set anything up.",
+  "fixes": [
+   "Plug in a USB mic, headset or webcam.",
+   "Bluetooth: connect it in your system settings.",
+   "This page checks again by itself."
+  ],
+  "primary": {
+   "label": "Check again",
+   "goto": "Welcome"
+  },
+  "others": [
+   {
+    "label": "Open sound settings",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E2",
+  "screen": "EConfig",
+  "stage": 0,
+  "reporter": "S",
+  "when": "settings file broken",
+  "title": "Your settings file can't be read",
+  "why": "An earlier micmic left a config.json that is damaged. micmic will not overwrite it without asking.",
+  "fixes": [
+   "Open the file and repair it, then check again.",
+   "Or start fresh: the old file is kept as a backup."
+  ],
+  "primary": {
+   "label": "Back up and start fresh",
+   "goto": "Welcome"
+  },
+  "others": [
+   {
+    "label": "Open the file",
+    "goto": null
+   },
+   {
+    "label": "Check again",
+    "goto": "Welcome"
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E3",
+  "screen": "ERunning",
+  "stage": 0,
+  "reporter": "B",
+  "when": "another micmic running",
+  "title": "micmic is already running",
+  "why": "Another micmic (terminal or background) feeds the virtual mic. Only one can.",
+  "fixes": [
+   "Stop the other one, then carry on here."
+  ],
+  "primary": {
+   "label": "Stop it and continue",
+   "goto": "Welcome"
+  },
+  "others": [],
+  "severity": "warn"
+ },
+ {
+  "code": "E4",
+  "screen": "ENoBrew",
+  "stage": 1,
+  "reporter": "S",
+  "when": "Mac: no Homebrew",
+  "title": "Homebrew isn't installed",
+  "why": "The one-click install needs Homebrew. You can install the driver by hand instead.",
+  "fixes": [
+   "Open the download page and get BlackHole 2ch.",
+   "Run its installer.",
+   "Come back and check again."
+  ],
+  "primary": {
+   "label": "Open download page",
+   "goto": null
+  },
+  "others": [
+   {
+    "label": "Check again",
+    "goto": "Permission"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "E5",
+  "screen": "EBrewFail",
+  "stage": 1,
+  "reporter": "D",
+  "when": "Mac: install failed",
+  "title": "BlackHole wasn't installed",
+  "why": "The password was cancelled or wrong, or Homebrew reported an error.",
+  "fixes": [
+   "Try again and enter your Mac password.",
+   "Not an administrator? Ask IT to install BlackHole 2ch.",
+   "Or install it by hand from the download page."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "InstallMac"
+  },
+  "others": [
+   {
+    "label": "Open download page",
+    "goto": null
+   },
+   {
+    "label": "Show the log",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E6",
+  "screen": "ECreate",
+  "stage": 1,
+  "reporter": "S",
+  "when": "Mac: MicMic not created",
+  "title": "Couldn't create the MicMic mic",
+  "why": "BlackHole is installed, but macOS refused to make the MicMic device on top of it.",
+  "fixes": [
+   "Try again.",
+   "Still failing: restart the Mac, then open micmic."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Permission"
+  },
+  "others": [
+   {
+    "label": "Show details",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E7",
+  "screen": "EAdmin",
+  "stage": 1,
+  "reporter": "S",
+  "when": "Win: admin refused",
+  "title": "Administrator rights weren't given",
+  "why": "Windows asked for permission and it was declined, so nothing changed.",
+  "fixes": [
+   "Try again and press Yes in the Windows prompt.",
+   "No administrator account: ask IT to install VB-Cable."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "InstallWin"
+  },
+  "others": [
+   {
+    "label": "Copy note for IT",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E8",
+  "screen": "ENoCable",
+  "stage": 1,
+  "reporter": "D",
+  "when": "Win: still no VB-Cable",
+  "title": "VB-Cable still isn't there",
+  "why": "Its window was closed before Install Driver finished, or antivirus blocked it.",
+  "fixes": [
+   "Run the install again and click Install Driver.",
+   "If you already did, restart Windows.",
+   "Or download it from vb-audio.com."
+  ],
+  "primary": {
+   "label": "Install again",
+   "goto": "InstallWin"
+  },
+  "others": [
+   {
+    "label": "Restart now",
+    "goto": "Restart"
+   },
+   {
+    "label": "Open download page",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E9",
+  "screen": "ERename",
+  "stage": 1,
+  "reporter": "D",
+  "when": "Win: rename failed",
+  "title": "VB-Cable works, but is not named MicMic",
+  "why": "Windows did not let micmic rename it. Everything still works under its own name.",
+  "fixes": [
+   "Try the rename again (Windows asks for permission).",
+   "Or carry on and pick CABLE Output in your call app."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Permission"
+  },
+  "others": [
+   {
+    "label": "Continue as CABLE Output",
+    "goto": "Permission"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "E10",
+  "screen": "EPactl",
+  "stage": 1,
+  "reporter": "S",
+  "when": "Linux: pactl missing",
+  "title": "One system tool is missing",
+  "why": "micmic makes the MicMic mic with pactl, which isn't installed.",
+  "fixes": [
+   "Debian, Ubuntu: sudo apt install pulseaudio-utils",
+   "Fedora: sudo dnf install pulseaudio-utils",
+   "Arch: sudo pacman -S libpulse"
+  ],
+  "primary": {
+   "label": "Check again",
+   "goto": "Permission"
+  },
+  "others": [
+   {
+    "label": "Copy command",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E11",
+  "screen": "EPactlFail",
+  "stage": 1,
+  "reporter": "S",
+  "when": "Linux: sound server error",
+  "title": "Couldn't create the MicMic mic",
+  "why": "pactl is installed but the sound server did not answer.",
+  "fixes": [
+   "Check that PipeWire or PulseAudio is running.",
+   "Log out and in again, then check again."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Permission"
+  },
+  "others": [
+   {
+    "label": "Show details",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E12",
+  "screen": "EDenied",
+  "stage": 2,
+  "reporter": "S",
+  "when": "permission denied",
+  "title": "micmic may not use the microphone",
+  "why": "Microphone access was refused, so every mic sounds silent.",
+  "fixes": [
+   "Open system settings: Privacy, then Microphone.",
+   "Switch micmic on.",
+   "Come back and check again."
+  ],
+  "primary": {
+   "label": "Open system settings",
+   "goto": null
+  },
+  "others": [
+   {
+    "label": "Check again",
+    "goto": "Setup"
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E13",
+  "screen": "ESilent",
+  "stage": 2,
+  "reporter": "M",
+  "when": "bars stay empty",
+  "title": "No sound from this mic",
+  "why": "The mic is muted, turned down, or another app holds it.",
+  "fixes": [
+   "Unmute it (many mics have a button).",
+   "Close apps that are recording.",
+   "Or pick another mic."
+  ],
+  "primary": {
+   "label": "Listen again",
+   "goto": "Setup"
+  },
+  "others": [
+   {
+    "label": "Open sound settings",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "E14",
+  "screen": "EGone",
+  "stage": 2,
+  "reporter": "M",
+  "when": "mic unplugged",
+  "title": "That mic was unplugged",
+  "why": "It disappeared while micmic was listening.",
+  "fixes": [
+   "Plug it back in, or choose one of the others."
+  ],
+  "primary": {
+   "label": "Choose a mic",
+   "goto": "Setup"
+  },
+  "others": [],
+  "severity": "warn"
+ },
+ {
+  "code": "T1",
+  "screen": "EQuiet",
+  "stage": "t0",
+  "reporter": "M",
+  "when": "too quiet",
+  "title": "Your voice is too quiet",
+  "why": "Below -42 dBFS micmic would have to boost noise along with your voice.",
+  "fixes": [
+   "Move closer to the mic.",
+   "Raise the mic's input level in system settings.",
+   "Check again."
+  ],
+  "primary": {
+   "label": "Check level again",
+   "goto": "Level"
+  },
+  "others": [
+   {
+    "label": "Open sound settings",
+    "goto": null
+   },
+   {
+    "label": "Continue anyway",
+    "goto": "Room"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "T2",
+  "screen": "ELoud",
+  "stage": "t0",
+  "reporter": "M",
+  "when": "too loud / clipping",
+  "title": "Too loud: the sound clips",
+  "why": "Clipped sound can't be repaired later.",
+  "fixes": [
+   "Lower the mic's input level.",
+   "Move a little further away.",
+   "Check again."
+  ],
+  "primary": {
+   "label": "Check level again",
+   "goto": "Level"
+  },
+  "others": [
+   {
+    "label": "Open sound settings",
+    "goto": null
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "T3",
+  "screen": "ERecStop",
+  "stage": "t1",
+  "reporter": "M",
+  "when": "mic stopped recording",
+  "title": "Recording stopped",
+  "why": "The mic stopped sending sound in the middle of a line. Finished lines are kept.",
+  "fixes": [
+   "Check the cable or connection.",
+   "Close apps that may have taken the mic.",
+   "Record that line again."
+  ],
+  "primary": {
+   "label": "Record the line again",
+   "goto": "Tune"
+  },
+  "others": [
+   {
+    "label": "Start over",
+    "goto": "Room"
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "T4",
+  "screen": "EAnalyse",
+  "stage": "t2",
+  "reporter": "A",
+  "when": "analysis failed",
+  "title": "Couldn't work out a proposal",
+  "why": "The take could not be measured: usually too little speech.",
+  "fixes": [
+   "Record again, reading each line in full.",
+   "Or skip tuning: built-in profiles work too."
+  ],
+  "primary": {
+   "label": "Record again",
+   "goto": "Room"
+  },
+  "others": [
+   {
+    "label": "Skip tuning",
+    "goto": "Login"
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "T5",
+  "screen": "ENoPhones",
+  "stage": "t3",
+  "reporter": "S",
+  "when": "no headphones",
+  "title": "No headphones to listen with",
+  "why": "micmic never plays through speakers while the mic is live.",
+  "fixes": [
+   "Plug in headphones to compare now and proposed.",
+   "Or apply without listening; you can undo."
+  ],
+  "primary": {
+   "label": "Listen again",
+   "goto": "Compare"
+  },
+  "others": [
+   {
+    "label": "Apply without listening",
+    "goto": "Saved"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "T6",
+  "screen": "EAIRead",
+  "stage": "t3",
+  "reporter": "A",
+  "when": "AI answer unreadable",
+  "title": "No settings found in that answer",
+  "why": "The pasted text has no micmic set lines and no profile.",
+  "fixes": [
+   "Paste the whole answer.",
+   "Or ask the assistant to answer with micmic set lines only."
+  ],
+  "primary": {
+   "label": "Paste again",
+   "goto": "AskAI"
+  },
+  "others": [
+   {
+    "label": "Use micmic's proposal",
+    "goto": "Compare"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "F1",
+  "screen": "ESave",
+  "stage": 4,
+  "reporter": "A",
+  "when": "settings not saved",
+  "title": "Couldn't save your settings",
+  "why": "The settings folder is read-only or the disk is full.",
+  "fixes": [
+   "Free some space or fix the folder's permissions.",
+   "Then try again. Your choices are still here."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Starting"
+  },
+  "others": [
+   {
+    "label": "Open the folder",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "F2",
+  "screen": "ENoStart",
+  "stage": 4,
+  "reporter": "B",
+  "when": "no sign of life",
+  "title": "micmic didn't start",
+  "why": "Nothing was heard from the background micmic within 8 seconds.",
+  "fixes": [
+   "Try again.",
+   "Still failing: open the log or run the check."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Starting"
+  },
+  "others": [
+   {
+    "label": "Run check",
+    "goto": "Check"
+   },
+   {
+    "label": "Show the log",
+    "goto": null
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "F3",
+  "screen": "EWaiting",
+  "stage": 4,
+  "reporter": "B",
+  "when": "waiting for devices",
+  "title": "micmic is waiting for a device",
+  "why": "The mic or output you picked is not connected any more.",
+  "fixes": [
+   "Plug it back in: micmic continues by itself.",
+   "Or pick another mic."
+  ],
+  "primary": {
+   "label": "Pick another mic",
+   "goto": "Setup"
+  },
+  "others": [
+   {
+    "label": "Try again",
+    "goto": "Starting"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "F4",
+  "screen": "EOutput",
+  "stage": 4,
+  "reporter": "B",
+  "when": "wrong output",
+  "title": "Callers don't get the sound",
+  "why": "micmic plays to a device that call apps can't use as a microphone.",
+  "fixes": [
+   "Switch the output to MicMic."
+  ],
+  "primary": {
+   "label": "Use MicMic",
+   "goto": "Starting"
+  },
+  "others": [],
+  "severity": "warn"
+ },
+ {
+  "code": "F5",
+  "screen": "EMuted",
+  "stage": 4,
+  "reporter": "B",
+  "when": "muted",
+  "title": "micmic is muted",
+  "why": "Everything works, but callers hear silence.",
+  "fixes": [
+   "Unmute to finish setup."
+  ],
+  "primary": {
+   "label": "Unmute",
+   "goto": "Starting"
+  },
+  "others": [],
+  "severity": "warn"
+ },
+ {
+  "code": "F6",
+  "screen": "EHearsNothing",
+  "stage": 4,
+  "reporter": "B",
+  "when": "runs, hears silence",
+  "title": "micmic runs but hears only silence",
+  "why": "Either the background app lacks microphone permission, or the mic is muted.",
+  "fixes": [
+   "Allow micmic under Privacy, Microphone.",
+   "Unmute the mic itself."
+  ],
+  "primary": {
+   "label": "Open system settings",
+   "goto": null
+  },
+  "others": [
+   {
+    "label": "Try again",
+    "goto": "Starting"
+   },
+   {
+    "label": "Pick another mic",
+    "goto": "Setup"
+   }
+  ],
+  "severity": "bad"
+ },
+ {
+  "code": "F7",
+  "screen": "EStale",
+  "stage": 4,
+  "reporter": "B",
+  "when": "settings not applied",
+  "title": "micmic still uses the old settings",
+  "why": "The running micmic has not taken up what you just chose.",
+  "fixes": [
+   "Restart micmic."
+  ],
+  "primary": {
+   "label": "Restart micmic",
+   "goto": "Starting"
+  },
+  "others": [
+   {
+    "label": "Run check",
+    "goto": "Check"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "F8",
+  "screen": "ELoginFail",
+  "stage": 4,
+  "reporter": "S",
+  "when": "login item failed",
+  "title": "Running, but it won't start at login",
+  "why": "The system refused the login item. micmic works now; after a restart you'd start it yourself.",
+  "fixes": [
+   "Try again.",
+   "Or finish without it and switch it on later in Settings."
+  ],
+  "primary": {
+   "label": "Try again",
+   "goto": "Starting"
+  },
+  "others": [
+   {
+    "label": "Finish without it",
+    "goto": "Ready"
+   }
+  ],
+  "severity": "warn"
+ },
+ {
+  "code": "F9",
+  "screen": "ELoginOff",
+  "stage": 4,
+  "reporter": "S",
+  "when": "login item switched off",
+  "title": "Start at login is switched off by the system",
+  "why": "The item exists but your system has it disabled.",
+  "fixes": [
+   "Open Login Items and switch micmic on.",
+   "Then check again."
+  ],
+  "primary": {
+   "label": "Open Login Items",
+   "goto": null
+  },
+  "others": [
+   {
+    "label": "Check again",
+    "goto": "Starting"
+   },
+   {
+    "label": "Finish without it",
+    "goto": "Ready"
+   }
+  ],
+  "severity": "warn"
+ }
+]

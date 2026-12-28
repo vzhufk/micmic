@@ -766,12 +766,12 @@ impl RunKeys {
     }
 }
 
-/// The keys of `micmic run` line by line (`--quiet`, or no terminal for the
-/// panel): every message on its own line. q or Ctrl-C quits.
+/// The keys of `micmic run` in a terminal (with or without the
+/// meter): every message on its own line. q or Ctrl-C quits.
 pub fn live_keys(store: Store, live: std::sync::Arc<Live>) {
     // Raw mode lives on this thread; a panic or `micmic stop` elsewhere ends the
-    // process, and `home::restore` gives the terminal back then.
-    crate::home::install_hook();
+    // process, and `keys::restore` gives the terminal back then.
+    keys::install_hook();
     let Ok(raw) = keys::Raw::on() else { return };
     let Some(k) = RunKeys::new(store.clone(), live) else {
         return;

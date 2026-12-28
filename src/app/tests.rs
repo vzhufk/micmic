@@ -328,3 +328,40 @@ fn the_tray_applies_a_profile_and_leaves_other_changes_unsaved() {
     r.app.apply_profile("raw").unwrap();
     assert_eq!(r.app.tray().unwrap().profile, "raw");
 }
+
+#[test]
+fn done_only_when_the_heartbeat_proves_it() {
+    let c = Control {
+        mics: vec![MicCfg {
+            name: "USB Mic".into(),
+            ..Default::default()
+        }],
+        auto: false,
+        ..Default::default()
+    };
+    let good = Status {
+        pid: 1,
+        mode: "fixed".into(),
+        mic: "USB Mic".into(),
+        profile: c.profile.clone(),
+        output: "BlackHole 2ch".into(),
+        in_db: -45.0,
+        ..Default::default()
+    };
+    let code = |s: Option<&Status>| run_problem(s, &c).map(|e| e.code);
+    assert_eq!(code(Some(&good)), None);
+    assert_eq!(code(None).as_deref(), Some("F2"));
+    let not = |change: fn(&mut Status), want: &str| {
+        let mut s = good.clone();
+        change(&mut s);
+        assert_eq!(code(Some(&s)).as_deref(), Some(want));
+    };
+    not(|s| s.waiting = "no mic".into(), "F3");
+    not(|s| s.muted = true, "F5");
+    not(|s| s.mic = "Other".into(), "F7");
+    not(|s| s.bypass = true, "F7");
+    not(|s| s.in_db = -120.0, "F6");
+    if !cfg!(target_os = "linux") {
+        not(|s| s.output = "Headphones".into(), "F4");
+    }
+}

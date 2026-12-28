@@ -592,146 +592,17 @@ pub fn line(s: &Status) -> String {
     )
 }
 
-pub fn start_cmd(store: &Store) -> Res<()> {
-    crate::autostart::refresh_say(store);
-    if let Some(s) = status(store) {
-        println!("Already running. {}", line(&s));
-        return Ok(());
-    }
-    let s = start(store)?;
-    println!("{}", line(&s));
-    println!("{CHANGE_HINT}");
-    Ok(())
-}
-
-pub fn stop_cmd(store: &Store) -> Res<()> {
-    if stop(store)? {
-        println!("Stopped.");
-    } else {
-        println!("micmic was not running.");
-    }
-    Ok(())
-}
-
-/// Lost or missing sound, in words; nothing when there was none.
-fn glitch_lines(s: &Status) -> Vec<String> {
-    let mut v = Vec::new();
-    if s.underruns > 0 {
-        v.push(format!(
-            "  Gaps:     {} (a mic's sound came late, silence filled in)",
-            s.underruns
-        ));
-    }
-    if s.skips > 0 {
-        v.push(format!(
-            "  Skips:    {} (a mic ran ahead, some sound dropped to keep the delay short)",
-            s.skips
-        ));
-    }
-    v
-}
-
-/// Print the status; true when micmic runs.
-pub fn status_cmd(store: &Store) -> bool {
-    crate::autostart::refresh_say(store);
-    let login = match crate::autostart::state() {
-        Ok(s) => crate::autostart::report(&s, None),
-        Err(e) => format!("unknown ({e})"),
-    };
-    let Some(s) = status(store) else {
-        println!("micmic is not running.");
-        println!("  Start at login: {login}");
-        println!("Not running: `micmic start` starts it in the background.");
-        return false;
-    };
-    println!(
-        "{} for {} (pid {}, micmic {}).",
-        if s.background {
-            "Running in the background"
-        } else {
-            "Running in a terminal"
-        },
-        ago(now().saturating_sub(s.started)),
-        s.pid,
-        s.version
-    );
-    if s.waiting.is_empty() {
-        println!(
-            "  Call mic: {} (pick it as the microphone in your call app)",
-            s.call_mic()
-        );
-        let mode = match s.mode.as_str() {
-            "auto" => "automatic: the clearest mic",
-            "overlay" => "overlay of the mics",
-            _ => "fixed",
-        };
-        println!("  Mic:      {} ({mode})", s.mic);
-    } else {
-        println!("  Waiting for devices: {}", s.waiting);
-    }
-    if s.profile.is_empty() {
-        println!("  Profile:  none (your own settings)");
-    } else {
-        println!("  Profile:  {} ({})", s.profile_name, s.profile);
-    }
-    for m in &s.mic_profiles {
-        let p = if m.profile.is_empty() {
-            "own settings"
-        } else {
-            &m.profile_name
-        };
-        println!("  Mic {}: {p}, before the mix", m.mic);
-    }
-    if s.waiting.is_empty() {
-        println!("  Levels:   in {:.0} dBFS, out {:.0} dBFS", s.in_db, s.out_db);
-    }
-    for l in glitch_lines(&s) {
-        println!("{l}");
-    }
-    if s.bypass {
-        println!("  Bypass:   on, callers hear the raw mic (`micmic bypass off`)");
-    }
-    if s.muted {
-        println!("  Muted:    callers hear nothing (`micmic unmute`)");
-    }
-    println!("  Start at login: {login}");
-    if s.version != env!("CARGO_PKG_VERSION") {
-        println!(
-            "It runs micmic {}; `micmic stop` then `micmic start` to use {}.",
-            s.version,
-            env!("CARGO_PKG_VERSION")
-        );
-    }
-    println!("{CHANGE_HINT}");
-    true
-}
-
 /// What the `micmic run` keys change outside config.json: an output used for this
 /// run only (headphones), and a request to reopen the devices.
-/// The supervisor fills in the output open now and why nothing is (for the panel).
 #[derive(Default)]
 pub struct Live {
     pub monitor: std::sync::Mutex<Option<String>>,
     pub reopen: std::sync::atomic::AtomicBool,
-    /// (output open now, why none is, mic call apps pick): set by the supervisor.
-    pub device: std::sync::Mutex<(String, String, String)>,
-    /// Another micmic feeds the virtual mic, so this run sends nothing (`service::held_off`).
-    pub held: std::sync::atomic::AtomicBool,
 }
 
 impl Live {
     pub fn monitor(&self) -> Option<String> {
         self.monitor.lock().ok().and_then(|m| m.clone())
-    }
-
-    pub fn device(&self) -> (String, String, String) {
-        self.device.lock().map(|d| d.clone()).unwrap_or_default()
-    }
-
-    pub fn set_device(&self, output: &str, waiting: &str, call: &str) {
-        if let Ok(mut d) = self.device.lock() {
-            *d = (output.to_string(), waiting.to_string(), call.to_string());
-        }
     }
 }
 
@@ -892,19 +763,6 @@ mod tests {
         );
         s.waiting = "no mic selected".into();
         assert!(line(&s).contains("waiting for devices: no mic selected"));
-    }
-
-    #[test]
-    fn gaps_and_skips_show_only_when_there_were_some() {
-        // A status written before the counters existed.
-        let mut s: Status = serde_json::from_str(r#"{"pid":1,"muted":false}"#).unwrap();
-        assert!(glitch_lines(&s).is_empty());
-        s.skips = 3;
-        let v = glitch_lines(&s);
-        assert_eq!(v.len(), 1);
-        assert!(v[0].starts_with("  Skips:    3 "));
-        s.underruns = 2;
-        assert_eq!(glitch_lines(&s).len(), 2);
     }
 
     #[test]

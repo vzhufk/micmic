@@ -4,7 +4,7 @@
 
 use crate::autostart::Login;
 use crate::devices::{self, is_cable, is_virtual};
-use crate::engine::{Control, Res};
+use crate::engine::Control;
 use crate::service::{self, Status};
 use crate::store::Store;
 
@@ -251,19 +251,6 @@ fn login_on(caveat: Option<(String, String)>) -> Item {
 
 pub fn passed(items: &[Item]) -> bool {
     items.iter().all(|i| i.level != Level::Fail)
-}
-
-/// The command: print the report; an error (exit 1) when something fails.
-pub fn cmd(host: &cpal::Host, store: &Store) -> Res<()> {
-    let items = report(&gather(host, store));
-    for i in &items {
-        println!("{}", i.line());
-    }
-    if passed(&items) {
-        Ok(())
-    } else {
-        Err("the check found problems (see FAIL above)".into())
-    }
 }
 
 #[cfg(test)]

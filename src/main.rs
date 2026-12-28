@@ -1,12 +1,10 @@
 //! The `micmic` command line: parsing, printing and keys over the core (`lib.rs`).
 
 mod cli;
+mod commands;
 mod doctor_cli;
-mod home;
 mod keys;
 mod plain;
-mod ui;
-mod wizard;
 
 use clap::{Parser, Subcommand};
 use engine::{MAX_MICS, MicCfg, Res, Shared};
@@ -16,12 +14,10 @@ use micmic::mac_mic;
 #[cfg(target_os = "linux")]
 use micmic::linux_mic;
 use micmic::simulated;
-use micmic::supervisor::{
-    Hooks, mic_devs, mtime, name_old_mics, real_inputs, reselect, settle_mics, supervise,
-};
+use micmic::supervisor::{Hooks, mic_devs, name_old_mics, real_inputs, reselect, settle_mics, supervise};
 use micmic::{
-    adaptive, analyze, autostart, check, devices, doctor, draft, dsp, engine, options, profile, service,
-    store, take, text, win_mic,
+    adaptive, analyze, devices, doctor, draft, dsp, engine, options, profile, service, store, take, text,
+    win_mic,
 };
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
@@ -32,14 +28,17 @@ use devices::{find, inputs, is_virtual, outputs};
 
 /// Pick the clearest of several mics, level and clean the voice, send it to a virtual mic.
 ///
-/// Start with `micmic` alone in a terminal: tune your voice, pick the profile, mic
-/// and output, save & run in the background, start at login. The commands below do
-/// the same one step at a time.
+/// Set up and tune with `micmic setup` and `micmic doctor`, then `micmic start`, or
+/// `micmic autostart on` to run at every login. The desktop app does the same in a window.
 #[derive(Parser)]
-#[command(version)]
+#[command(
+    version,
+    after_help = "Prefer a window? The micmic desktop app (app/ in the source, `cargo tauri build`) does \
+                  the same with the same settings."
+)]
 struct Cli {
-    /// For screen readers: numbered menus and plain lines, nothing redrawn, levels
-    /// in words. Setting MICMIC_PLAIN=1 does the same every time.
+    /// For screen readers: plain lines, nothing redrawn, levels in words. Setting
+    /// MICMIC_PLAIN=1 does the same every time.
     #[arg(long, global = true)]
     plain: bool,
     #[command(subcommand)]
@@ -184,20 +183,12 @@ fn real_main() -> Res<()> {
     #[cfg(target_os = "macos")]
     {
         let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-        let wants_mic = match &cmd {
-            None => terminal,
-            Some(Cmd::Run { .. } | Cmd::Start) => true,
-            _ => false,
-        };
+        let wants_mic = matches!(&cmd, Some(Cmd::Run { .. } | Cmd::Start));
         if wants_mic && let Err(e) = mac_mic::ensure(terminal) {
             service::note(&e);
         }
     }
     let Some(cmd) = cmd else {
-        // Plain menus are lines in and lines out, so they need no terminal.
-        if plain::on() || (std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
-            return home::run(&host, &store);
-        }
         use clap::CommandFactory;
         Cli::command().print_help()?;
         println!();
@@ -241,16 +232,16 @@ fn real_main() -> Res<()> {
         Cmd::Mute => cli::mute(&store, true),
         Cmd::Unmute => cli::mute(&store, false),
         Cmd::Bypass { state } => cli::bypass(&store, state.map(|s| s == "on")),
-        Cmd::Start => service::start_cmd(&store),
-        Cmd::Stop => service::stop_cmd(&store),
+        Cmd::Start => commands::start(&store),
+        Cmd::Stop => commands::stop(&store),
         Cmd::Status => {
-            if !service::status_cmd(&store) {
+            if !commands::print_status(&store) {
                 std::process::exit(3);
             }
             Ok(())
         }
-        Cmd::Check => check::cmd(&host, &store),
-        Cmd::Autostart { state } => autostart::autostart(&store, state.map(|s| s == "on")),
+        Cmd::Check => commands::health(&host, &store),
+        Cmd::Autostart { state } => commands::login(&store, state.map(|s| s == "on")),
         Cmd::VirtualMic { undo, elevated } => win_mic::run(undo, elevated),
         Cmd::Profile { cmd } => {
             if let cli::ProfileCmd::Use { mic, .. } | cli::ProfileCmd::Save { mic, .. } = &cmd {
@@ -373,11 +364,9 @@ fn real_main() -> Res<()> {
 
             let tty_in = std::io::stdin().is_terminal();
             let tty_out = std::io::stdout().is_terminal();
-            // In a terminal: the panel, redrawn in place. Else (or --quiet) lines.
+            // In a terminal: a live level line, unless --quiet or --plain.
             let quiet = quiet || plain::on();
-            let panel = !background && !quiet && tty_in && tty_out;
-            // What to say before running: printed, or on the panel (which shows
-            // where the sound goes on its own), or to the log.
+            // What to say before running: printed, or to the log.
             let mut notice = Vec::new();
             #[cfg(target_os = "linux")]
             if control.out.is_empty() {
@@ -388,27 +377,25 @@ fn real_main() -> Res<()> {
                     Err(e) => notice.push(e.to_string()),
                 }
             }
-            if !panel {
-                if let Some(m) = &monitor {
-                    notice.push(format!(
-                        "Playing to {m} for this run only, to hear yourself: callers do not get this.\n\
-                         `micmic run` alone sends to the virtual mic again."
-                    ));
-                } else if !service::feeds_callers(&control.out, false) {
-                    notice.push(format!(
-                        "Output {:?} is not a virtual mic: you hear yourself and callers get nothing.\n\
-                         Send to the virtual mic: micmic run --out auto",
-                        control.out
-                    ));
-                }
+            if let Some(m) = &monitor {
+                notice.push(format!(
+                    "Playing to {m} for this run only, to hear yourself: callers do not get this.\n\
+                     `micmic run` alone sends to the virtual mic again."
+                ));
+            } else if !service::feeds_callers(&control.out, false) {
+                notice.push(format!(
+                    "Output {:?} is not a virtual mic: you hear yourself and callers get nothing.\n\
+                     Send to the virtual mic: micmic run --out auto",
+                    control.out
+                ));
             }
             let notice = notice.join("\n");
-            if !panel && !notice.is_empty() {
+            if !notice.is_empty() {
                 service::note(&notice);
             }
             let playing = !control.muted;
             let shared = Shared::new(control, playing);
-            if !background && !panel && feeds {
+            if !background && feeds {
                 println!(
                     "Pick \"MicMic\" (or your virtual cable) as the microphone in your call app.\n\
                      Change settings live from another terminal: `micmic set`, `micmic profile use`. Ctrl-C stops.\n\
@@ -419,17 +406,14 @@ fn real_main() -> Res<()> {
                 monitor: std::sync::Mutex::new(monitor),
                 ..Default::default()
             });
-            if panel {
-                let (keys, l, s) = (store.clone(), live.clone(), shared.clone());
-                std::thread::spawn(move || home::run_panel(keys, l, s, notice));
-            } else if !background && tty_in {
+            if !background && tty_in {
                 let (keys, l) = (store.clone(), live.clone());
                 std::thread::spawn(move || cli::live_keys(keys, l));
             }
             if background {
                 adaptive::spawn(store.clone(), shared.clone());
             }
-            let meter = !panel && !quiet && !background && tty_out;
+            let meter = !quiet && !background && tty_out;
             supervise(
                 &host,
                 &shared,
@@ -437,7 +421,7 @@ fn real_main() -> Res<()> {
                 &live,
                 Hooks {
                     meter: meter.then_some(print_meter as fn(&Shared)),
-                    on_exit: home::restore,
+                    on_exit: keys::restore,
                 },
                 background,
             )

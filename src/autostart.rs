@@ -19,44 +19,6 @@ pub const LABEL: &str = "io.github.micmic";
 /// What runs at login: the saved setup, in the background (never to speakers).
 pub const ARGS: [&str; 2] = ["run", "--background"];
 
-/// `on`: add the login item and make sure micmic runs now; `off`: remove it (a
-/// running micmic keeps running); `None`: say whether it is there.
-pub fn autostart(store: &Store, on: Option<bool>) -> Res<()> {
-    let exe = std::env::current_exe()?;
-    match on {
-        None => {
-            refresh_say(store);
-            println!("Start at login: {}", report(&state()?, installed()?.as_deref()));
-        }
-        Some(true) => {
-            turn_on(store)?;
-            match caveat() {
-                Some((why, fix)) => println!("Start at login: entry written, but {why}. To fix: {fix}."),
-                None => println!(
-                    "Start at login: on. micmic runs `{} {}` when you log in.",
-                    exe.display(),
-                    ARGS.join(" ")
-                ),
-            }
-            match service::start(store) {
-                Ok(s) => println!("{}", service::line(&s)),
-                Err(e) => println!("It did not start now: {e}"),
-            }
-            if cfg!(target_os = "macos") {
-                println!("If callers hear nothing, check System Settings > Privacy & Security > Microphone.");
-            }
-            println!("Turn it off: micmic autostart off");
-        }
-        Some(false) => {
-            println!("Start at login: off.");
-            if turn_off(store)? {
-                println!("micmic keeps running until you log out; `micmic stop` stops it now.");
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Add the login item (and load it where the system can; it does not print).
 /// Writing it anew also brings an item left by an older micmic up to date.
 pub fn turn_on(store: &Store) -> Res<()> {
@@ -467,7 +429,7 @@ fn read_item(path: &Path) -> Res<Option<String>> {
 }
 
 #[cfg(target_os = "macos")]
-fn installed() -> Res<Option<String>> {
+pub fn installed() -> Res<Option<String>> {
     read_item(&agent_path()?)
 }
 
@@ -655,7 +617,7 @@ fn enable() -> Res<()> {
 }
 
 #[cfg(windows)]
-fn installed() -> Res<Option<String>> {
+pub fn installed() -> Res<Option<String>> {
     const RRF_RT_REG_SZ: u32 = 0x02;
     Ok(reg_read(RUN_KEY, RRF_RT_REG_SZ)?.map(|d| utf16(&d)))
 }
@@ -706,7 +668,7 @@ fn disabled(entry: &str) -> Res<bool> {
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn installed() -> Res<Option<String>> {
+pub fn installed() -> Res<Option<String>> {
     read_item(&desktop_path()?)
 }
 

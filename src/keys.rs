@@ -1,11 +1,9 @@
 //! Single keys from the terminal, for the doctor: Space to record, one letter per
-//! choice, and in the `micmic run` window. Raw mode is on only while a `Raw` guard
+//! choice, and for the keys of `micmic run`. Raw mode is on only while a `Raw` guard
 //! lives (waiting, recording, or for all of `run` in a terminal), so
 //! ordinary printing and line input work as usual in between.
 
-use crossterm::event::{
-    self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
-};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crossterm::terminal;
 use std::time::Duration;
 
@@ -20,9 +18,6 @@ pub enum Key {
     Down,
     /// Ctrl-C or Esc.
     Quit,
-    /// The left button, at (column, row). Only while a screen captures the mouse
-    /// (`home::enter`); `ui::click` says what is there.
-    Click(u16, u16),
 }
 
 /// Raw mode for as long as it lives. In raw mode a newline does not return the
@@ -42,6 +37,24 @@ impl Drop for Raw {
     }
 }
 
+/// Give the terminal back from any thread: before `process::exit`, which skips `Raw`.
+pub fn restore() {
+    let _ = terminal::disable_raw_mode();
+}
+
+/// On a panic, give the terminal back first (once per process): the keys of
+/// `micmic run` hold raw mode on their own thread.
+pub fn install_hook() {
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    HOOK.call_once(|| {
+        let old = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            restore();
+            old(info);
+        }));
+    });
+}
+
 fn key(k: KeyEvent) -> Option<Key> {
     if k.kind != KeyEventKind::Press {
         return None;
@@ -56,16 +69,6 @@ fn key(k: KeyEvent) -> Option<Key> {
         KeyCode::Up => Some(Key::Up),
         KeyCode::Down => Some(Key::Down),
         KeyCode::Char(c) => Some(Key::Char(c.to_ascii_lowercase())),
-        _ => None,
-    }
-}
-
-/// A click, or the wheel as ↑/↓.
-fn mouse(m: MouseEvent) -> Option<Key> {
-    match m.kind {
-        MouseEventKind::Down(MouseButton::Left) => Some(Key::Click(m.column, m.row)),
-        MouseEventKind::ScrollUp => Some(Key::Up),
-        MouseEventKind::ScrollDown => Some(Key::Down),
         _ => None,
     }
 }
@@ -92,7 +95,6 @@ pub fn poll() -> Option<Key> {
     while event::poll(Duration::ZERO).ok()? {
         let k = match event::read() {
             Ok(Event::Key(k)) => key(k),
-            Ok(Event::Mouse(m)) => mouse(m),
             _ => None,
         };
         if k.is_some() {
@@ -100,35 +102,6 @@ pub fn poll() -> Option<Key> {
         }
     }
     None
-}
-
-/// Wait up to `d` for one key while a `Raw` guard is held. `None` when none came
-/// (or the window was resized), so the caller can redraw.
-pub fn wait_for(d: Duration) -> std::io::Result<Option<Key>> {
-    let end = std::time::Instant::now() + d;
-    loop {
-        let left = end.saturating_duration_since(std::time::Instant::now());
-        if !event::poll(left)? {
-            return Ok(None);
-        }
-        match event::read()? {
-            Event::Key(k) => {
-                if let Some(k) = key(k) {
-                    return Ok(Some(k));
-                }
-            }
-            Event::Mouse(m) => {
-                if let Some(k) = mouse(m) {
-                    return Ok(Some(k));
-                }
-            }
-            Event::Resize(..) => return Ok(None),
-            _ => {}
-        }
-        if left.is_zero() {
-            return Ok(None);
-        }
-    }
 }
 
 /// What a key means on a line of choices: the new highlight, or the choice made.
@@ -169,7 +142,9 @@ fn choice_lines(options: &[(Key, &str)], cur: usize, w: usize) -> Vec<String> {
 pub fn choose(options: &[(Key, &str)]) -> std::io::Result<Key> {
     use std::io::Write;
     let _raw = Raw::on()?;
-    let w = crate::home::term_size().0.saturating_sub(1);
+    let w = terminal::size()
+        .map_or(80, |s| usize::from(s.0))
+        .saturating_sub(1);
     let mut cur = 0;
     let mut drawn = 0;
     loop {
@@ -192,13 +167,9 @@ pub fn choose(options: &[(Key, &str)]) -> std::io::Result<Key> {
 }
 
 /// Print a message on its own lines, over the live meter line. Works in raw mode
-/// too, where a bare newline does not return the cursor. While a panel owns the
-/// screen (`home::Panel`), the message goes to its message line instead.
+/// too, where a bare newline does not return the cursor.
 pub fn say(msg: &str) {
     use std::io::Write;
-    if crate::home::panel_say(msg) {
-        return;
-    }
     let mut out = std::io::stdout().lock();
     let _ = write!(out, "\r\x1b[2K{}\r\n", msg.replace('\n', "\r\n"));
     let _ = out.flush();

@@ -55,4 +55,4 @@ README, `docs/`, the built-in presets in `presets/`, logo in `assets/`. No testi
 
 ## Accessibility & Inclusion
 
-No formal standard is targeted. Existing commitments in `docs/UI.md`: everything works from the keyboard, and nothing is told by colour alone.
+No formal standard is targeted. Existing commitments: everything works from the keyboard, and nothing is told by colour alone.

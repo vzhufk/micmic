@@ -109,13 +109,11 @@ pub fn supervise(
                 }
             },
         };
-        live.held.store(why.is_some(), Ordering::Relaxed);
         beat.call = if out_name.is_empty() {
             String::new()
         } else {
             devices::call_mic(&out_name, &devices::names(host))
         };
-        live.set_device(&out_name, &waiting, &beat.call);
         beat.beat(store, shared, &out_name, &waiting, wants() && why.is_none(), true);
         let mut waited = 0;
         loop {

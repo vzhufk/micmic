@@ -1,5 +1,5 @@
 //! A fresh install: the built binary against an empty config folder. Nothing here
-//! opens a mic (no terminal, so no home screen and no virtual mic is made).
+//! opens a mic (only commands that look).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -34,8 +34,9 @@ fn a_fresh_install_answers_and_writes_nothing() {
     let dir = scratch("looks");
     let version = text(&micmic(&dir, &["--version"]));
     assert_eq!(version.trim(), concat!("micmic ", env!("CARGO_PKG_VERSION")));
-    // Without a terminal, plain `micmic` is the help.
+    // Plain `micmic` is the help, and names the desktop app.
     let help = text(&micmic(&dir, &[]));
+    assert!(help.contains("desktop app"), "{help}");
     for cmd in ["doctor", "start", "autostart", "virtual-mic", "check"] {
         assert!(help.contains(cmd), "help lists {cmd}");
     }

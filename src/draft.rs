@@ -1,8 +1,7 @@
-//! Pure rules about the settings being edited (the draft), shared by the terminal
-//! screens and the app: what choosing a profile or a mic changes, how a draft is
+//! Pure rules about the settings being edited (the draft), for the app and the keys
+//! of `micmic run`: what choosing a profile or a mic changes, how a draft is
 //! saved over config.json, and how a running micmic proves it took it up.
 
-use crate::check;
 use crate::devices::{self, is_cable};
 use crate::engine::{Control, MAX_MICS, MicCfg};
 use crate::profile::Profile;
@@ -49,24 +48,6 @@ pub fn put_profile(c: &mut Control, chosen: Option<(&str, &Profile)>) -> Put {
         cleared,
         bypass_off: std::mem::replace(&mut c.bypass, false),
     }
-}
-
-/// The message after `put_profile`.
-pub fn put_note(name: &str, put: &Put) -> String {
-    let mut s = format!("Profile: {name}.");
-    if put.setup {
-        s += " It also set the mics and output.";
-    }
-    if !put.cleared.is_empty() {
-        s += &format!(
-            " Also turned off {}'s own profile so only one runs.",
-            put.cleared.join(" and ")
-        );
-    }
-    if put.bypass_off {
-        s += " Bypass is off.";
-    }
-    s
 }
 
 /// Use one mic (`None`: the clearest automatically). A connected mic micmic does
@@ -176,43 +157,6 @@ pub fn preview_control(draft: &Control, phones: &str, bypass: bool) -> Control {
     }
 }
 
-/// Does the status prove that callers get micmic with `c`, saved at `saved_at`?
-/// The name of the microphone to pick, or why not (yet).
-pub fn verify(s: Option<&Status>, c: &Control, saved_at: u64) -> Result<String, String> {
-    let s = s.ok_or("micmic is not running.")?;
-    if s.updated <= saved_at {
-        return Err("No sign of life from micmic since saving.".into());
-    }
-    if !s.waiting.is_empty() {
-        return Err(format!("micmic is waiting for devices: {}", s.waiting));
-    }
-    if !check::reaches_callers(&s.output, &c.out) {
-        return Err(format!(
-            "micmic plays to {:?}, which callers do not get.",
-            s.output
-        ));
-    }
-    if s.muted {
-        return Err("micmic is muted: `micmic unmute` turns it on.".into());
-    }
-    let fixed = (!c.auto && !c.blend).then(|| c.mics.get(c.fixed)).flatten();
-    if !applied(s, c) || fixed.is_some_and(|m| m.name != s.mic) {
-        return Err("The running micmic has not taken up these settings.".into());
-    }
-    if s.in_db <= -99.0 {
-        return Err(if cfg!(target_os = "macos") {
-            "micmic runs but hears only silence: allow the microphone in System Settings > \
-             Privacy & Security > Microphone, and check the mic is not muted."
-                .into()
-        } else {
-            "micmic runs but hears only silence: check the mic is not muted and that apps may \
-             use it (the system's privacy settings)."
-                .into()
-        });
-    }
-    Ok(s.call_mic())
-}
-
 /// A profile in pick order.
 pub struct Pick {
     pub id: String,
@@ -253,4 +197,189 @@ pub fn picks(store: &Store, ranking: &store::Ranking) -> Vec<Pick> {
     };
     v.sort_by_key(rank);
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::MicLayer;
+
+    fn control() -> Control {
+        Control {
+            mics: vec![
+                MicCfg {
+                    name: "USB Desk Mic".into(),
+                    voice: true,
+                    profile: "builtin:podcast".into(),
+                    ..Default::default()
+                },
+                MicCfg {
+                    name: "Built-in Microphone".into(),
+                    ..Default::default()
+                },
+            ],
+            profile: "builtin:neutral".into(),
+            bypass: true,
+            ..Default::default()
+        }
+    }
+
+    fn preset(slug: &str) -> Profile {
+        let t = crate::profile::PRESETS
+            .iter()
+            .find(|(s, _)| *s == slug)
+            .unwrap()
+            .1;
+        Profile::parse(t).unwrap()
+    }
+
+    #[test]
+    fn one_profile_runs_for_callers() {
+        let mut c = control();
+        let p = preset("podcast");
+        let put = put_profile(&mut c, Some(("builtin:podcast", &p)));
+        assert_eq!((c.profile.as_str(), c.voice), ("builtin:podcast", true));
+        assert_eq!(c.settings, p.voice);
+        assert!(c.mics.iter().all(|m| !m.voice), "per-mic chains off");
+        assert_eq!(put.cleared, ["USB Desk Mic"]);
+        assert!(put.bypass_off && !c.bypass && !put.setup);
+        // Again: nothing more to clear.
+        let put = put_profile(&mut c, Some(("builtin:podcast", &p)));
+        assert_eq!(put, Put::default());
+        // None: no processing at all.
+        let mut c = control();
+        let put = put_profile(&mut c, None);
+        assert!(!c.voice && c.profile.is_empty() && c.mics.iter().all(|m| !m.voice));
+        assert_eq!(put.cleared.len(), 1);
+    }
+
+    #[test]
+    fn choosing_a_mic_fixes_it_and_adds_new_ones_out_of_the_mix() {
+        let mut c = control();
+        c.blend = true;
+        put_mic(&mut c, Some("Built-in Microphone")).unwrap();
+        assert_eq!((c.auto, c.blend, c.fixed), (false, false, 1));
+        put_mic(&mut c, Some("Webcam Mic")).unwrap();
+        assert_eq!(c.mics.len(), 3);
+        assert_eq!(c.fixed, 2);
+        assert!(!c.mics[2].on, "new mic is not mixed in");
+        put_mic(&mut c, None).unwrap();
+        assert!(c.auto && !c.blend);
+        let mut full = Control::default();
+        for i in 0..MAX_MICS {
+            put_mic(&mut full, Some(&format!("Mic {i}"))).unwrap();
+        }
+        assert!(put_mic(&mut full, Some("One more")).is_err());
+
+        let real: Vec<String> = ["USB Desk Mic", "Built-in Microphone"].map(String::from).to_vec();
+        let mut c = control();
+        assert_eq!(
+            next_mic(&c, &real).as_deref(),
+            Some("USB Desk Mic"),
+            "auto -> first"
+        );
+        put_mic(&mut c, Some("USB Desk Mic")).unwrap();
+        assert_eq!(next_mic(&c, &real).as_deref(), Some("Built-in Microphone"));
+        put_mic(&mut c, Some("Built-in Microphone")).unwrap();
+        assert_eq!(next_mic(&c, &real), None, "last -> automatic");
+        assert_eq!(next_mic(&Control::default(), &[]), None);
+    }
+
+    #[test]
+    fn outputs_for_callers_are_virtual_cables_only() {
+        let outs: Vec<String> = [
+            "External Headphones",
+            "Laptop Speakers",
+            "BlackHole 2ch",
+            "Microsoft Teams Audio",
+            "MicMic",
+        ]
+        .map(String::from)
+        .to_vec();
+        assert_eq!(output_choices(&outs), ["BlackHole 2ch", "MicMic"]);
+        assert!(output_choices(&outs[..2]).is_empty());
+        // With micmic's own device over BlackHole, the two are one mic to pick.
+        let mac: Vec<String> = ["BlackHole 2ch", "MicMic Virtual Device"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(output_choices(&mac), ["MicMic Virtual Device"]);
+    }
+
+    #[test]
+    fn preview_plays_the_draft_to_headphones_only_here() {
+        let draft = Control {
+            muted: true,
+            ..control()
+        };
+        let p = preview_control(&draft, "External Headphones", false);
+        assert_eq!(p.out, "External Headphones");
+        assert!(!p.muted && !p.bypass);
+        assert_eq!(p.profile, draft.profile);
+        assert!(
+            p.mics
+                .iter()
+                .map(|m| &m.name)
+                .eq(draft.mics.iter().map(|m| &m.name))
+        );
+        assert!(preview_control(&draft, "X", true).bypass);
+    }
+
+    #[test]
+    fn unsaved_changes_are_seen() {
+        let base = control();
+        let mut draft = base.clone();
+        assert!(same(&base, &draft));
+        put_mic(&mut draft, Some("Built-in Microphone")).unwrap();
+        assert!(!same(&base, &draft));
+    }
+
+    #[test]
+    fn saving_keeps_what_changed_elsewhere() {
+        let base = control();
+        let mut draft = base.clone();
+        let p = preset("podcast");
+        put_profile(&mut draft, Some(("builtin:podcast", &p)));
+        // Meanwhile `micmic mute` and `micmic setup out=...` ran.
+        let mut disk = base.clone();
+        disk.muted = true;
+        disk.out = "BlackHole 2ch".into();
+        let m = merge(&disk, &base, &draft);
+        assert!(m.muted, "kept from disk");
+        assert_eq!(m.out, "BlackHole 2ch", "kept from disk");
+        assert_eq!(m.profile, "builtin:podcast", "from the draft");
+        assert!(m.mics.iter().all(|x| !x.voice) && !m.bypass);
+        // The draft's own output wins when it changed it.
+        draft.out = "MicMic".into();
+        assert_eq!(merge(&disk, &base, &draft).out, "MicMic");
+    }
+
+    #[test]
+    fn saved_settings_are_seen_in_the_status() {
+        let mut c = control();
+        let p = preset("podcast");
+        put_profile(&mut c, Some(("builtin:podcast", &p)));
+        let mut s = Status {
+            pid: 1,
+            profile: "builtin:neutral".into(),
+            mode: "auto".into(),
+            output: "BlackHole 2ch".into(),
+            call: "BlackHole 2ch".into(),
+            mic_profiles: vec![MicLayer {
+                mic: "USB Desk Mic".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(!applied(&s, &c), "old profile");
+        s.profile = "builtin:podcast".into();
+        assert!(!applied(&s, &c), "per-mic chain still on");
+        s.mic_profiles.clear();
+        assert!(applied(&s, &c));
+        c.out = "MicMic".into();
+        assert!(!applied(&s, &c), "other output");
+        s.output = "MicMic".into();
+        assert!(applied(&s, &c));
+        put_mic(&mut c, Some("Built-in Microphone")).unwrap();
+        assert!(!applied(&s, &c), "mode");
+    }
 }

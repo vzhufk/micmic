@@ -11,10 +11,6 @@ use std::sync::{Arc, Mutex};
 const COLS: usize = 100;
 const ROWS: usize = 30;
 
-pub const UP: &str = "\x1b[A";
-pub const DOWN: &str = "\x1b[B";
-pub const RIGHT: &str = "\x1b[C";
-pub const ENTER: &str = "\r";
 pub const ESC: &str = "\x1b";
 pub const CTRL_C: &str = "\x03";
 

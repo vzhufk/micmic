@@ -23,7 +23,6 @@ clap = { version = "4.6.10", features = ["derive"] }
 cpal = { version = "0.18.2", features = ["custom"] }
 crossterm = { version = "0.29.0", default-features = false, features = ["events", "windows"] }
 nnnoiseless = { version = "0.5.2", default-features = false }
-ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 ringbuf = "0.6.0"
 rustfft = "6"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -49,5 +48,5 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(unix)'.dev-dependencies]
-# The end-to-end tests drive the screens through a pseudo-terminal (already in the tree).
+# The end-to-end tests drive `run` and the doctor through a pseudo-terminal (already in the tree).
 libc = "0.2"

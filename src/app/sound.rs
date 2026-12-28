@@ -38,6 +38,23 @@ pub(super) fn bands(x: &[f32], sr: f32) -> Vec<f32> {
     out
 }
 
+/// Long-term shape of clear speech per band, on the same 0..1 scale as `bands`.
+const CLEAR: [f32; SPECTRUM_BANDS] = [
+    0.16, 0.25, 0.35, 0.43, 0.49, 0.53, 0.52, 0.51, 0.52, 0.54, 0.53, 0.49, 0.46, 0.44, 0.43, 0.44, 0.46,
+    0.47, 0.45, 0.40, 0.35, 0.28, 0.22, 0.17,
+];
+
+/// `CLEAR` moved to the loudness of what was heard, so the two shapes compare.
+fn target(heard: &[f32]) -> Vec<f32> {
+    let mean = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+    let shift = if heard.len() == SPECTRUM_BANDS {
+        mean(heard) - mean(&CLEAR)
+    } else {
+        0.0
+    };
+    CLEAR.iter().map(|v| (v + shift).clamp(0.0, 1.0)).collect()
+}
+
 fn sound(mut s: Settings, ghost: &[f32]) -> Sound {
     for (b, hz) in s.eq.iter_mut().zip(BAND_HZ) {
         if !b.on && b.gain_db == 0.0 {
@@ -51,8 +68,7 @@ fn sound(mut s: Settings, ghost: &[f32]) -> Sound {
                 db: if b.on { b.gain_db } else { 0.0 },
             })
             .collect();
-    let mut ghost = ghost.to_vec();
-    ghost.resize(SPECTRUM_BANDS, 0.0);
+    let ghost = target(ghost);
     Sound {
         settings: s,
         bands,

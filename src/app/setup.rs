@@ -100,6 +100,10 @@ impl App {
         self.open(Open::SoundSettings)
     }
 
+    pub fn open_login_items(&self) -> Result<()> {
+        self.open(Open::LoginItems)
+    }
+
     pub fn permission_request(&self) -> Result<()> {
         self.system.request_permission();
         self.lock().meter = None;

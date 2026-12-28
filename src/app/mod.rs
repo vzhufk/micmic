@@ -507,7 +507,10 @@ impl App {
     /// The headphones to listen on; kept at once.
     pub fn select_phones(&self, value: &str) -> Result<State> {
         self.edit(|app, i| {
-            if !app.devices(i).headphones.iter().any(|h| h == value) {
+            // Empty goes back to the system's default.
+            if value.is_empty() {
+                i.prefs.phones = None;
+            } else if !app.devices(i).headphones.iter().any(|h| h == value) {
                 return Err(AppError::new("T5", format!("{value} is not headphones")));
             }
             i.prefs.phones = Some(value.into());

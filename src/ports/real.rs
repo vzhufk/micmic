@@ -378,6 +378,11 @@ impl System for RealSystem {
                 "windows" => "ms-settings:sound".into(),
                 _ => return run("pavucontrol", &[]),
             },
+            Open::LoginItems => match self.os() {
+                "macos" => "x-apple.systempreferences:com.apple.LoginItems-Settings.extension".into(),
+                "windows" => "ms-settings:startupapps".into(),
+                _ => return run("gnome-session-properties", &[]),
+            },
             Open::File(p) => p.display().to_string(),
         };
         match self.os() {

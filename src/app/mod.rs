@@ -9,6 +9,7 @@ mod diagnose;
 mod profiles;
 mod setup;
 mod sound;
+mod tray;
 mod tune;
 pub mod types;
 
@@ -17,6 +18,7 @@ mod tests;
 
 pub use crate::error::AppError;
 pub use crate::supervisor::run_background;
+pub use tray::TrayState;
 pub use types::*;
 
 use crate::autostart::Login;

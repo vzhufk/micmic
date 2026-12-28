@@ -314,3 +314,17 @@ fn the_app_can_be_shared_between_threads() {
     fn shared<T: Send + Sync>() {}
     shared::<App>();
 }
+
+#[test]
+fn the_tray_applies_a_profile_and_leaves_other_changes_unsaved() {
+    let r = rig("tray");
+    r.app.select_mic("Webcam Mic").unwrap();
+    let s = r.app.apply_profile("builtin:podcast").unwrap();
+    assert_eq!(s.profile, "builtin:podcast");
+    assert!(s.dirty, "the mic is still a draft");
+    let t = r.app.tray().unwrap();
+    assert_eq!((t.profile.as_str(), t.air.as_str()), ("builtin:podcast", "off"));
+    assert_eq!(r.app.discard().unwrap().profile, "builtin:podcast");
+    r.app.apply_profile("raw").unwrap();
+    assert_eq!(r.app.tray().unwrap().profile, "raw");
+}

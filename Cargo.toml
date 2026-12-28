@@ -11,6 +11,12 @@ readme = "README.md"
 repository = "https://github.com/vzhufk/micmic"
 exclude = [".github/", "CLAUDE.md", "target/"]
 
+# The desktop app (`app/`, needs a web view) is built only when asked for
+# (`-p micmic-app` or `--workspace`); plain cargo commands stay the command line's.
+[workspace]
+members = ["app"]
+default-members = ["."]
+
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
 # `custom` only adds the type for a user-made host; the debug-only simulated one (src/sim.rs) uses it.

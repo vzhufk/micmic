@@ -30,4 +30,4 @@ Each task ends with its check passing and a commit. Owned paths keep parallel ag
 
 - [x] D1 Remove the old terminal home and wizard screens; keep commands (F13).
 - [x] D2 Update README, `CLAUDE.md`, `docs/TESTING.md`, packaging notes, changelog.
-- [ ] D3 Review the whole diff; full test, fmt, clippy.
+- [x] D3 Review the whole diff; full test, fmt, clippy.

@@ -665,5 +665,7 @@
  "around 1 kHz {a} -> {b} dB": "autour de 1 kHz {a} -> {b} dB",
  "presence (consonants) {a} -> {b} dB": "présence (consonnes) {a} -> {b} dB",
  "air (breath, sparkle) {a} -> {b} dB": "air (souffle, brillance) {a} -> {b} dB",
- "your settings": "vos réglages"
+ "your settings": "vos réglages",
+ "Gain": "Gain",
+ "Delay": "Retard"
 }

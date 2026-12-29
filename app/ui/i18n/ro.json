@@ -665,5 +665,7 @@
  "around 1 kHz {a} -> {b} dB": "în jur de 1 kHz {a} -> {b} dB",
  "presence (consonants) {a} -> {b} dB": "prezență (consoane) {a} -> {b} dB",
  "air (breath, sparkle) {a} -> {b} dB": "aer (respirație, strălucire) {a} -> {b} dB",
- "your settings": "setările tale"
+ "your settings": "setările tale",
+ "Gain": "Câștig",
+ "Delay": "Întârziere"
 }

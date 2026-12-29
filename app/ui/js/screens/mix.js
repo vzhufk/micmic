@@ -39,7 +39,7 @@ function micCard(m, live) {
   if (!m.in_mix) return card({ 'data-key': m.name, style: 'padding:12px 20px' }, head);
   const knob = (label, key, min, max, unit) => h('div', { style: 'flex:1 1 320px' },
     h('label', { style: 'display:flex;align-items:center;gap:12px;min-height:44px' },
-      h('span', { style: 'width:56px', class: 'dim' }, t(label)),
+      h('span', { style: 'min-width:56px', class: 'dim' }, t(label)),
       slider(Math.round(m[key]), min, max, (v) => change(() => { m[key] = v; })),
       h('span', { class: 'mono', style: 'width:70px;text-align:right' }, `${Math.round(m[key])} ${unit}`)));
   return card({ 'data-key': m.name }, head, meter(live.level_db, m.name),

@@ -266,6 +266,7 @@ const COMMANDS = {
     return structuredClone(tune);
   },
   tune_room: () => {
+    tune ||= makeTune('level');
     tune.phase = 'room';
     until = Date.now() + 3000;
     tune.room = { recording: true, seconds_left: 3 };
@@ -293,7 +294,7 @@ const COMMANDS = {
   },
   tune_analyse: () => { tune = makeTune('measuring'); until = Date.now() + 2500; return structuredClone(tune); },
   tune_play: () => null,
-  tune_apply: ({ which }) => { tune.phase = 'applied'; tune.picked = which; return structuredClone(tune); },
+  tune_apply: ({ which }) => { tune ||= makeTune('proposal'); tune.phase = 'applied'; tune.picked = which; return structuredClone(tune); },
   tune_name: ({ name }) => COMMANDS.profile_save({ name }),
   tune_undo: () => { tune.phase = 'proposal'; return structuredClone(tune); },
   tune_cancel: () => { tune = null; return view(); },

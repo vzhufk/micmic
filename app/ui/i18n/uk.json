@@ -665,5 +665,7 @@
  "around 1 kHz {a} -> {b} dB": "біля 1 kHz {a} -> {b} dB",
  "presence (consonants) {a} -> {b} dB": "присутність (приголосні) {a} -> {b} dB",
  "air (breath, sparkle) {a} -> {b} dB": "повітря (дихання, блиск) {a} -> {b} dB",
- "your settings": "ваші налаштування"
+ "your settings": "ваші налаштування",
+ "Gain": "Підсилення",
+ "Delay": "Затримка"
 }

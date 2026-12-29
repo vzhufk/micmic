@@ -665,5 +665,7 @@
  "around 1 kHz {a} -> {b} dB": "rond 1 kHz {a} -> {b} dB",
  "presence (consonants) {a} -> {b} dB": "presence (medeklinkers) {a} -> {b} dB",
  "air (breath, sparkle) {a} -> {b} dB": "lucht (adem, glans) {a} -> {b} dB",
- "your settings": "je instellingen"
+ "your settings": "je instellingen",
+ "Gain": "Versterking",
+ "Delay": "Vertraging"
 }

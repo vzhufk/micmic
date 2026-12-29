@@ -40,7 +40,8 @@ const big = (text) => h('div', { class: 'big' }, text);
 
 const Level = {
   async enter() {
-    if (app.tune?.phase !== 'level') await call('tune_start');
+    // Coming back from the room keeps the take; arriving any other way starts over.
+    if (app.tune?.phase !== 'level' && !(app.route.arg === 'back' && app.tune)) await call('tune_start');
   },
   tick: () => call('tune_state'),
   view() {
@@ -77,7 +78,7 @@ const Room = screen((tn) => tunePage(t('Tune my voice'), 1,
     h('div', { class: 'big', role: 'status' }, tn.room.recording ? t('First the room: stay silent') : t('Room recorded')),
     h('p', { class: 'dim' }, t('No talking, typing or clicks. It records 3 seconds by itself.')),
     h('div', { style: 'align-self:stretch;text-align:left' }, meter(tn.level.db, t('room')))),
-  foot(btn(`← ${t('Back')}`, () => go('Level')), grow(),
+  foot(btn(`← ${t('Back')}`, () => go('Level', 'back')), grow(),
     btn(t('Record again'), () => call('tune_room')),
     btn(`${t('Next: read lines')} →`, () => go('Tune'), 'go', { disabled: tn.room.recording }))),
 // Records by itself only for a new take: coming back keeps the recorded lines.

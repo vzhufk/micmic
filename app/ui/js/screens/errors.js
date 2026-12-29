@@ -41,6 +41,11 @@ const BEFORE = {
   // A failed room recording leaves no room to record a line over.
   'T3:Start over': () => seq(['tune_room']),
   'T4:Record again': () => seq(['tune_room']),
+  'T4:Skip tuning': async () => {
+    if ((await call('tune_cancel')) === undefined) return false;
+    app.tune = null;
+    return true;
+  },
   'T3:Record the line again': async () => {
     if ((await call('tune_state')) === undefined) return false;
     if (app.tune.phase !== 'level') return seq(['tune_line', { index: app.tune.current }]);
@@ -67,6 +72,15 @@ const STEP_OF = { Welcome: 'system', Permission: 'permission', Setup: 'mic' };
 
 async function to(name) {
   if (!isSetup()) {
+    // On Home itself "go Home" would do nothing: open the mic picker, or run the check.
+    if (['Main', 'Problem'].includes(app.route.name)) {
+      const picker = name === 'Setup' && document.querySelector('#app details.dd');
+      if (picker) {
+        picker.open = true;
+        return picker.querySelector('button')?.focus();
+      }
+      if (name === 'Welcome') return go('Check');
+    }
     // After setup there is no wizard to return to: tuning screens stay, the rest is Home.
     return go(['Level', 'Room', 'Tune', 'Compare', 'Saved', 'AskAI', 'Check'].includes(name) ? name : 'Main');
   }

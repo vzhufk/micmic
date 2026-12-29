@@ -665,5 +665,7 @@
  "around 1 kHz {a} -> {b} dB": "kolem 1 kHz {a} -> {b} dB",
  "presence (consonants) {a} -> {b} dB": "presence (souhlásky) {a} -> {b} dB",
  "air (breath, sparkle) {a} -> {b} dB": "vzduch (dech, jas) {a} -> {b} dB",
- "your settings": "vaše nastavení"
+ "your settings": "vaše nastavení",
+ "Gain": "Zesílení",
+ "Delay": "Zpoždění"
 }

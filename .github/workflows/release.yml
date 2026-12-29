@@ -22,7 +22,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos, os: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin" }
           - { platform: linux, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
           - { platform: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     steps:
@@ -62,7 +61,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos, os: macos-latest, bundles: dmg, args: "--target universal-apple-darwin" }
           - { platform: linux, os: ubuntu-22.04, bundles: "deb,appimage", args: "" }
           - { platform: windows, os: windows-latest, bundles: nsis, args: "" }
     steps:
@@ -71,30 +69,12 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: scripts/app-linux-deps.sh
-      - name: Both Mac architectures
-        if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
       - name: Third-party notices
         shell: bash
         run: scripts/third-party-notices.sh --app
       # Signing is optional: without the secrets the apps are built unsigned.
-      - name: Apple certificate
-        if: runner.os == 'macOS'
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          # Tauri reads these; an empty one would fail the build, so set only what exists.
-          [ -n "$APPLE_CERTIFICATE" ] || exit 0
-          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
-            [ -z "${!v}" ] || printf '%s<<END_OF_VALUE\n%s\nEND_OF_VALUE\n' "$v" "${!v}" >> "$GITHUB_ENV"
-          done
       - name: Windows certificate
         if: runner.os == 'Windows'
         shell: pwsh
@@ -148,13 +128,13 @@ jobs:
 
           | System | Download |
           |---|---|
-          | macOS, Apple silicon and Intel | \`micmic-desktop-*-macos-universal.dmg\`: drag micmic to Applications |
+          | macOS | No build in this release: use [3.0.0](https://github.com/$GITHUB_REPOSITORY/releases/tag/v3.0.0) |
           | Windows | \`micmic-desktop-*-windows-x64-setup.exe\` |
           | Linux | \`micmic-desktop-*-linux-x64.deb\` or \`.AppImage\` |
 
-          The app needs the virtual mic driver: BlackHole on macOS, VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
+          The app needs the virtual mic driver: VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
 
-          If your system warns that an app is unsigned: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
+          If your system warns that an app is unsigned: on Windows choose **More info > Run anyway**.
 
           The other files are the [command line](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md). Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
           EOF

@@ -1,6 +1,6 @@
 [package]
 name = "micmic"
-version = "3.0.0"
+version = "3.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Clear voice on every call: picks your best mic, cleans and levels your voice, and feeds a virtual microphone. Desktop app and command line."

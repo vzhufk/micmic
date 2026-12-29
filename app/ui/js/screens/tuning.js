@@ -287,7 +287,7 @@ const answer = (kind) => screen((tn) => {
     card({ style: 'border-color:var(--good)' },
       h('div', { class: 'big good' }, mark('ok'), ` ${profile
         ? t('Read as a profile: “{name}”', { name: profileTitle(ai.text) })
-        : t('Read as commands · {n} settings', { n: ai.read })}`),
+        : t('Read as commands · {n} settings', { n: ai.changes.length })}`),
       profile
         ? h('div', { class: 'code' }, ai.text.slice(0, 600))
         : h('span', { class: 'dim' }, t('Unknown settings are skipped, and values are kept inside their limits.'))),

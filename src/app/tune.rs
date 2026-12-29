@@ -11,6 +11,7 @@ use crate::store::Ranking;
 use crate::take::Clip;
 use std::collections::HashMap;
 
+const LEVEL_HOLD: Duration = Duration::from_secs(3);
 const STRENGTHS: [(&str, f32, &str, &str); 3] = [
     ("gentle", 0.5, "Proposed, gentle", "About half of the changes"),
     (
@@ -44,6 +45,8 @@ pub(super) struct Job {
     wrote: bool,
     asked: bool,
     busy: bool,
+    /// What the level check heard lately: when, level and peak.
+    heard: Vec<(Instant, f32, f32)>,
 }
 
 pub(super) struct Tuning {
@@ -92,6 +95,7 @@ impl Job {
             wrote: false,
             asked: false,
             busy: false,
+            heard: Vec::new(),
         };
         job.view.lines = job.lines.iter().map(|(l, _)| line_view(l)).collect();
         job.view.extra = extras(&[]);
@@ -337,10 +341,18 @@ impl App {
             let (db, peak) = heard.fold((SILENT_DB, SILENT_DB), |a, l| {
                 (a.0.max(l.rms_db), a.1.max(l.peak_db))
             });
+            // Judged over the last seconds: a breath between words is not "too quiet".
+            let now = Instant::now();
+            j.heard.retain(|h| now - h.0 < LEVEL_HOLD);
+            j.heard.push((now, db, peak));
+            let (top_db, top_peak) = j
+                .heard
+                .iter()
+                .fold((SILENT_DB, SILENT_DB), |a, h| (a.0.max(h.1), a.1.max(h.2)));
             j.view.level = TuneLevel {
                 db,
                 peak,
-                verdict: verdict(db, peak).into(),
+                verdict: verdict(top_db, top_peak).into(),
             };
         }
         Ok(j.view.clone())
@@ -557,7 +569,6 @@ impl App {
             let x = doctor::excerpt(&take, &r);
             j.play_stop.store(true, Ordering::Relaxed);
             j.play_stop = Arc::default();
-            j.view.picked = which.into();
             let (job, stop) = (t.job.clone(), j.play_stop.clone());
             std::thread::spawn(move || {
                 if let Err(e) = audio.play(&phones, &x, take.clip.sr, &stop) {

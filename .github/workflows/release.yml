@@ -112,7 +112,7 @@ jobs:
       - name: Notes
         run: |
           cat > notes.md <<EOF
-          ## Desktop app
+          ## Download the app
 
           | System | Download |
           |---|---|
@@ -122,17 +122,9 @@ jobs:
 
           The app needs the virtual mic driver: BlackHole on macOS, VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
 
-          ## Command line
-
-          | System | Download |
-          |---|---|
-          | Windows | \`.msi\` (adds \`micmic\` to the Start menu and PATH; sets up [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, all participations welcome) |
-          | macOS, Apple silicon and Intel | \`.dmg\`, then open \`micmic.pkg\` |
-          | Debian, Ubuntu | \`.deb\` |
-          | Portable | \`.zip\`, \`.tar.gz\` |
-
           Installers are not signed: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
-          Open \`micmic\` from the Windows Start menu, or type \`micmic\` in a new terminal. Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
+
+          The other files are the [command line](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md). Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
           EOF
       - name: Draft release
         env:

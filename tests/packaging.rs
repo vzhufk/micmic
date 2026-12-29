@@ -73,10 +73,10 @@ fn the_windows_installer_takes_only_files_that_are_staged() {
 }
 
 #[test]
-fn the_readme_points_at_scripts_that_exist() {
-    let readme = read("README.md");
+fn the_docs_point_at_scripts_that_exist() {
+    let docs = read("docs/cli.md");
     for script in ["scripts/install.sh", "scripts/install.ps1"] {
-        assert!(readme.contains(script), "{script}");
+        assert!(docs.contains(script), "{script}");
         read(script);
     }
 }
@@ -92,11 +92,11 @@ fn both_windows_installs_add_a_start_menu_shortcut() {
     assert!(ps1.contains("'micmic.lnk'") && ps1.contains(r#"$open = "/k `"`"$exe`"`"""#));
 }
 
-/// The install script sends people to a README section.
+/// The install script sends people to a section of the command line docs.
 #[test]
 fn the_paragraph_for_it_is_where_the_script_says() {
     assert!(read("scripts/install.sh").contains("#asking-it-for-the-mac-audio-driver"));
-    assert!(read("README.md").contains("\n#### Asking IT for the Mac audio driver\n"));
+    assert!(read("docs/cli.md").contains("\n#### Asking IT for the Mac audio driver\n"));
 }
 
 /// The desktop app's files sit in the same release: the install scripts must not take

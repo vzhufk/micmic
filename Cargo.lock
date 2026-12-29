@@ -2325,7 +2325,7 @@ dependencies = [
 
 [[package]]
 name = "micmic"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "clap",
  "cpal",
@@ -2342,7 +2342,7 @@ dependencies = [
 
 [[package]]
 name = "micmic-app"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "micmic",
  "serde",

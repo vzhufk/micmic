@@ -30,7 +30,7 @@ use crate::store::{Store, write_atomic};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 pub type Result<T> = std::result::Result<T, AppError>;
 
@@ -81,7 +81,9 @@ struct Inner {
     /// config.json as last read, and the settings being edited on top of it.
     base: Control,
     draft: Control,
-    seen: Option<Option<SystemTime>>,
+    /// config.json's text as last taken in. Not its modification time: two quick
+    /// writes can carry the same one (Linux).
+    seen: Option<Option<String>>,
     broken: Option<String>,
     prefs: Prefs,
     mix_name: String,
@@ -221,10 +223,14 @@ impl App {
         l
     }
 
+    fn config_text(&self) -> Option<String> {
+        std::fs::read_to_string(self.store.config_path()).ok()
+    }
+
     /// Take in config.json when it changed on disk, keeping unsaved changes.
     fn refresh(&self, i: &mut Inner) {
-        let now = crate::supervisor::mtime(&self.store);
-        if i.seen == Some(now) {
+        let now = self.config_text();
+        if i.seen.as_ref() == Some(&now) {
             return;
         }
         let first = i.seen.is_none();
@@ -610,7 +616,7 @@ impl App {
             .map_err(|e| AppError::new("F1", e))?;
         i.base = merged.clone();
         i.draft = merged;
-        i.seen = Some(crate::supervisor::mtime(&self.store));
+        i.seen = Some(self.config_text());
         i.prefs.mix_name = i.mix_name.clone();
         self.save_prefs(i)
     }

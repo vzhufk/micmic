@@ -9,7 +9,7 @@ use crate::service::{self, Status};
 use crate::store::Store;
 
 /// How long after its start a silent mic is not yet held against a run, in seconds.
-const SETTLE_S: u64 = 3;
+const SETTLE_S: u64 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Level {

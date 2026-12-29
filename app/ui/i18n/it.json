@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Gli altoparlanti possono creare rientri nel microfono.",
  "Listening device": "Dispositivo di ascolto",
  "Use {mic}": "Usa {mic}",
- "Use this mix": "Usa questo mix"
+ "Use this mix": "Usa questo mix",
+ "Setup": "Configurazione",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Ripeti i passaggi iniziali. Profili e impostazioni restano.",
+ "Restart onboarding process": "Riavvia la configurazione iniziale"
 }

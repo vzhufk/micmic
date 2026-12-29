@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Difuzoarele pot produce microfonie în microfon.",
  "Listening device": "Dispozitiv de ascultare",
  "Use {mic}": "Folosește {mic}",
- "Use this mix": "Folosește acest mix"
+ "Use this mix": "Folosește acest mix",
+ "Setup": "Configurare",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Parcurge din nou pașii inițiali. Profilurile și setările se păstrează.",
+ "Restart onboarding process": "Reia configurarea inițială"
 }

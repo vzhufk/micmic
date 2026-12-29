@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Luidsprekers kunnen rondzingen via je microfoon.",
  "Listening device": "Luisterapparaat",
  "Use {mic}": "{mic} gebruiken",
- "Use this mix": "Deze mix gebruiken"
+ "Use this mix": "Deze mix gebruiken",
+ "Setup": "Installatie",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Doorloop de eerste stappen opnieuw. Profielen en instellingen blijven bewaard.",
+ "Restart onboarding process": "Installatie opnieuw starten"
 }

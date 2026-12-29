@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Reproduktory mohou způsobit zpětnou vazbu do mikrofonu.",
  "Listening device": "Zařízení pro poslech",
  "Use {mic}": "Použít {mic}",
- "Use this mix": "Použít tento mix"
+ "Use this mix": "Použít tento mix",
+ "Setup": "Nastavení aplikace",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Projděte úvodní kroky znovu. Profily a nastavení zůstanou.",
+ "Restart onboarding process": "Spustit úvodní nastavení znovu"
 }

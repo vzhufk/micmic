@@ -127,3 +127,8 @@ textarea.code{min-height:140px;border:1.5px solid var(--dim);resize:vertical}
 .paste div.code{border-color:transparent;border-width:1.5px;overflow:hidden;overflow-wrap:break-word}
 @media (forced-colors:active){.paste textarea.code{color:CanvasText}.paste div.code{visibility:hidden}}
 header .brand{padding:0}
+/* Behind the page, seen when a scroll bounces past its ends: `--bg` again. */
+html{background:#12100e;color-scheme:dark}
+@media (prefers-color-scheme:light){html{background:#f7f3ec;color-scheme:light}}
+html:has(.st[data-theme=dark]){background:#12100e;color-scheme:dark}
+html:has(.st[data-theme=light]){background:#f7f3ec;color-scheme:light}

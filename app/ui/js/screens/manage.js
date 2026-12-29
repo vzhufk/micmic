@@ -2,7 +2,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { tc } from '../core.js';
-import { app, call, go, isSetup } from '../app.js';
+import { app, call, go, isSetup, step } from '../app.js';
 import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow, speakerWarning } from '../ui.js';
 import { profileName } from './home.js';
 
@@ -77,6 +77,8 @@ function settingsView() {
       line(t('Dynamic adjustment'), t('Suggests small tone and level tweaks as you talk. No audio is saved or sent.'),
         sw('', st.adaptive, (on) => call('adaptive_set', { on }), t('Dynamic adjustment'))),
       line(t('Check my setup'), t('Looks for problems and says how to fix them'), link(t('Open'), 'Check')),
+      line(t('Setup'), t('Go through the first-time steps again. Your profiles and settings are kept.'),
+        btn(t('Restart onboarding process'), () => step('language'))),
       line(t('Terminal'), t('Every setting also works from the command line'), h('span', { class: 'mono dim' }, 'micmic show'))),
     foot(grow(), link(t('Done'), 'Main', 'go')));
 }

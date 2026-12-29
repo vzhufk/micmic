@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "As colunas podem causar realimentação no microfone.",
  "Listening device": "Dispositivo de escuta",
  "Use {mic}": "Usar {mic}",
- "Use this mix": "Usar esta mistura"
+ "Use this mix": "Usar esta mistura",
+ "Setup": "Configuração",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Repetir os passos iniciais. Os perfis e as definições são mantidos.",
+ "Restart onboarding process": "Reiniciar a configuração inicial"
 }

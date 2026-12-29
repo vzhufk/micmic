@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Les haut-parleurs peuvent provoquer un larsen dans le micro.",
  "Listening device": "Appareil d’écoute",
  "Use {mic}": "Utiliser {mic}",
- "Use this mix": "Utiliser ce mix"
+ "Use this mix": "Utiliser ce mix",
+ "Setup": "Configuration",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Refaire les premières étapes. Vos profils et réglages sont conservés.",
+ "Restart onboarding process": "Recommencer la configuration"
 }

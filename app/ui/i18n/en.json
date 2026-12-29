@@ -670,5 +670,8 @@
  "Gain": "Gain",
  "Delay": "Delay",
  "Use {mic}": "Use {mic}",
- "Use this mix": "Use this mix"
+ "Use this mix": "Use this mix",
+ "Setup": "Setup",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Go through the first-time steps again. Your profiles and settings are kept.",
+ "Restart onboarding process": "Restart onboarding process"
 }

@@ -24,7 +24,7 @@ The blueprint is `docs/gui/design/` (one HTML page per screen, shared `style.css
 | F7 | AI second opinion: copy prompt, paste answer (commands or profile JSON), review changes, listen, apply | AskAI, AICommands, AIProfile |
 | F8 | Onboarding: language, system check, virtual mic install (macOS, Windows, Linux), restart, permission, pick mic, tune offer, start at login, starting, ready; leaving and resuming | Language, Welcome, InstallMac, InstallWin, Restart, Permission, Setup, TuneOffer, Login, Starting, Ready, NotFinished |
 | F9 | Failure screens with recovery, from `errors.json` (29 cases) | E*.html |
-| F10 | Settings: headphones for listening, profile import/export, language, start at login, dynamic adjustment (adaptive), check my setup, open terminal | Settings |
+| F10 | Settings: headphones for listening, profile import/export, language, start at login, dynamic adjustment (adaptive), check my setup, restart onboarding, open terminal | Settings |
 | F11 | Check: what is wrong, how to fix, what is fine, run again | Check |
 | F12 | Tray / menu bar: status, meter, mute, profile quick pick, open window; closing the window keeps the app in the tray | Tray |
 | F13 | Command line keeps working with the same core (last phase) | none |

@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Динаміки можуть спричинити зворотний зв’язок із мікрофоном.",
  "Listening device": "Пристрій прослуховування",
  "Use {mic}": "Вибрати {mic}",
- "Use this mix": "Вибрати цей мікс"
+ "Use this mix": "Вибрати цей мікс",
+ "Setup": "Налаштування",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Пройти початкові кроки ще раз. Ваші профілі й налаштування збережуться.",
+ "Restart onboarding process": "Почати ознайомлення знову"
 }

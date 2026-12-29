@@ -670,5 +670,8 @@
  "Speakers can feed back into your mic.": "Głośniki mogą powodować sprzężenie z mikrofonem.",
  "Listening device": "Urządzenie odsłuchowe",
  "Use {mic}": "Użyj {mic}",
- "Use this mix": "Użyj tego miksu"
+ "Use this mix": "Użyj tego miksu",
+ "Setup": "Konfiguracja",
+ "Go through the first-time steps again. Your profiles and settings are kept.": "Przejdź ponownie pierwsze kroki. Profile i ustawienia zostają.",
+ "Restart onboarding process": "Uruchom konfigurację od nowa"
 }

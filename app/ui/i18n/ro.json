@@ -673,5 +673,19 @@
  "Use this mix": "Folosește acest mix",
  "Setup": "Configurare",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Parcurge din nou pașii inițiali. Profilurile și setările se păstrează.",
- "Restart onboarding process": "Reia configurarea inițială"
+ "Restart onboarding process": "Reia configurarea inițială",
+ "Stop": "Oprește",
+ "Delete": "Șterge",
+ "Delete {name}? This cannot be undone.": "Ștergi {name}? Acțiunea nu poate fi anulată.",
+ "Input gain": "Amplificare la intrare",
+ "De-popper": "Anti-pocnituri",
+ "Output level": "Nivel de ieșire",
+ "Voice effects": "Efecte de voce",
+ "Pitch": "Înălțime",
+ "Voice size": "Mărimea vocii",
+ "Reverb": "Reverberație",
+ "Echo": "Ecou",
+ "Echo time": "Durata ecoului",
+ "Hearing volume": "Volum de ascultare",
+ "Only for your ears. Callers are not affected.": "Doar pentru urechile tale. Interlocutorii nu sunt afectați."
 }

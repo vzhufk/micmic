@@ -4,10 +4,26 @@
 /// (key, range, meaning). Keys are dotted paths into a layer's settings.
 pub const VOICE: &[(&str, &str, &str)] = &[
     (
+        "input_gain_db",
+        "-24..24 dB",
+        "Mic sensitivity: gain before everything else, noise included. Aim for speech peaks around -12 to -6 dBFS. It cannot undo a mic that clips.",
+    ),
+    (
         "hpf_hz",
         "20..300 Hz",
         "Removes rumble below this frequency: desk bumps, traffic, air conditioning, the boom of a close mic. 80-100 suits most voices; higher sounds thinner.",
     ),
+    (
+        "depop.on",
+        "true|false",
+        "De-popper: turns the lows down only during 'p' and 'b' air blasts.",
+    ),
+    (
+        "depop.thresh_db",
+        "-30..0 dB",
+        "Share of energy under 100 Hz that counts as a blast. Lower acts more often and can thin a deep voice.",
+    ),
+    ("depop.max_db", "0..24 dB", "Most it turns a blast down."),
     (
         "denoise.mode",
         "off|rnnoise|spectral",
@@ -151,6 +167,24 @@ pub const VOICE: &[(&str, &str, &str)] = &[
         "Most it turns sibilance down. 6-8 tames most voices.",
     ),
     (
+        "fx.pitch_st",
+        "-12..12 semitones",
+        "Voice effect: pitch up or down. 0 = off. Adds about 20 ms of delay.",
+    ),
+    (
+        "fx.formant_st",
+        "-6..6 semitones",
+        "Voice effect: voice size. Down sounds bigger, up smaller. 0 = off.",
+    ),
+    ("fx.reverb_pct", "0..100 %", "Voice effect: room reverb. 0 = off."),
+    ("fx.echo_pct", "0..100 %", "Voice effect: echo loudness. 0 = off."),
+    ("fx.echo_ms", "20..1000 ms", "Time between echoes."),
+    (
+        "output_gain_db",
+        "-24..12 dB",
+        "Final volume after all processing; the limiter still holds the ceiling.",
+    ),
+    (
         "ceiling_db",
         "-12..0 dBFS",
         "Highest peak allowed out. -1.5 is safe for calls.",
@@ -166,6 +200,11 @@ pub const SETUP: &[(&str, &str, &str)] = &[
     ),
     ("fixed", "mic name", "The mic used in fixed mode."),
     ("mics", "A,B", "The mics micmic reads, by name or part of it."),
+    (
+        "monitor_db",
+        "-30..0 dB",
+        "How loud you hear yourself on headphones. Callers are not affected.",
+    ),
     (
         "out",
         "output name|auto",
@@ -214,7 +253,7 @@ pub const ADAPTIVE: &[(&str, &str, &str)] = &[
 ];
 
 /// The voice chain in signal order, one line.
-pub const CHAIN: &str = "high-pass (hpf_hz) -> noise suppression (denoise) -> EQ cuts -> expander (gate_*, expander_ratio) -> auto-level (target_db, max_gain_db, max_cut_db) -> compressor (comp_*) -> EQ boosts (macros, eq) -> de-esser (deess) -> limiter (ceiling_db)";
+pub const CHAIN: &str = "input gain -> high-pass (hpf_hz) -> de-popper (depop) -> noise suppression (denoise) -> EQ cuts -> expander (gate_*, expander_ratio) -> auto-level (target_db, max_gain_db, max_cut_db) -> compressor (comp_*) -> EQ boosts (macros, eq) -> de-esser (deess) -> effects (fx) -> output level (output_gain_db) -> limiter (ceiling_db)";
 
 /// The rows whose key or meaning has `filter` (any case); all without one.
 pub fn matching<'a>(

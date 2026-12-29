@@ -1,5 +1,6 @@
 //! Voice chain, in order:
-//! high-pass → noise suppression → EQ cuts → expander → auto-level → compressor → EQ boosts → de-esser → soft limiter.
+//! input gain → high-pass → de-popper → noise suppression → EQ cuts → expander → auto-level → compressor →
+//! EQ boosts → de-esser → effects → output level → soft limiter.
 //! Works on mono blocks of any size; time constants are scaled by block duration.
 //! Dynamics compute one gain per block from the block's RMS and ramp it across the block.
 
@@ -7,11 +8,13 @@ pub mod biquad;
 pub mod denoise;
 pub mod eq;
 pub mod fft;
+pub mod fx;
 pub mod resample;
 
 use biquad::{Biquad, Coefs, Filter, Kind};
 use denoise::{DenoiseCfg, Denoiser};
 use eq::{Band, Eq, MAX_BANDS, Macros};
+use fx::{Effects, Fx};
 use serde::{Deserialize, Serialize};
 
 pub fn db(x: f32) -> f32 {
@@ -60,7 +63,33 @@ impl Default for DeEss {
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
+pub struct DePop {
+    pub on: bool,
+    /// Energy under 100 Hz relative to the whole signal above which it acts, dB.
+    pub thresh_db: f32,
+    /// Most reduction of the lows, dB.
+    pub max_db: f32,
+}
+
+impl Default for DePop {
+    fn default() -> Self {
+        Self {
+            on: false,
+            thresh_db: -8.0,
+            max_db: 12.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
 pub struct Settings {
+    /// Gain before everything else.
+    pub input_gain_db: f32,
+    /// Level after everything but the limiter.
+    pub output_gain_db: f32,
+    pub depop: DePop,
+    pub fx: Fx,
     /// Loudness the voice is levelled to: its active speech level (power mean over
     /// speech only, as in ITU-T P.56), dBFS RMS.
     pub target_db: f32,
@@ -94,6 +123,10 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            input_gain_db: 0.0,
+            output_gain_db: 0.0,
+            depop: DePop::default(),
+            fx: Fx::default(),
             target_db: -20.0,
             max_gain_db: 24.0,
             max_cut_db: 12.0,
@@ -127,6 +160,14 @@ impl Settings {
         };
         let (mm, dm) = (self.macros, d.macros);
         Self {
+            input_gain_db: c(self.input_gain_db, 0.0, -24.0, 24.0),
+            output_gain_db: c(self.output_gain_db, 0.0, -24.0, 12.0),
+            depop: DePop {
+                on: self.depop.on,
+                thresh_db: c(self.depop.thresh_db, d.depop.thresh_db, -30.0, 0.0),
+                max_db: c(self.depop.max_db, d.depop.max_db, 0.0, 24.0),
+            },
+            fx: self.fx.clamped(),
             target_db: c(self.target_db, d.target_db, -40.0, -6.0),
             max_gain_db: c(self.max_gain_db, d.max_gain_db, 0.0, 40.0),
             max_cut_db: c(self.max_cut_db, d.max_cut_db, 0.0, 30.0),
@@ -278,8 +319,79 @@ impl DeEsser {
     }
 }
 
+/// Turns the lows down for the length of a "p" or "b" air blast.
+struct DePopper {
+    detect: Filter,
+    shelf: Biquad,
+    cut_db: f32,
+    applied_db: f32,
+    scratch: [f32; 256],
+}
+
+impl DePopper {
+    const RELEASE_MS: f32 = 80.0;
+    const DETECT_HZ: f32 = 100.0;
+    const SHELF_HZ: f32 = 150.0;
+
+    fn new() -> Self {
+        Self {
+            detect: Filter::default(),
+            shelf: Biquad::default(),
+            cut_db: 0.0,
+            applied_db: 0.0,
+            scratch: [0.0; 256],
+        }
+    }
+
+    fn process(&mut self, x: &mut [f32], sr: f32, d: &DePop, dt: f32) {
+        self.detect.set(Kind::LowPass, sr, Self::DETECT_HZ, 0.707, 0.0);
+        let (mut low, mut all) = (0.0f64, 0.0f64);
+        for part in x.chunks(self.scratch.len()) {
+            let s = &mut self.scratch[..part.len()];
+            s.copy_from_slice(part);
+            self.detect.process(s);
+            low += s.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+            all += part.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+        }
+        // Silence has no ratio; -90 dBFS is under anything a blast would be.
+        let ratio_db = if all > 1e-9 * x.len() as f64 {
+            10.0 * (low / all).max(1e-12).log10() as f32
+        } else {
+            -100.0
+        };
+        let want = if d.on {
+            -((ratio_db - d.thresh_db).max(0.0) * 2.0).min(d.max_db)
+        } else {
+            0.0
+        };
+        // At once: a blast is over in a few blocks.
+        if want < self.cut_db {
+            self.cut_db = want;
+        } else {
+            self.cut_db += (want - self.cut_db) * tc(Self::RELEASE_MS, dt);
+        }
+        if self.cut_db < -0.05 || self.applied_db < -0.05 {
+            if (self.cut_db - self.applied_db).abs() > 0.01 {
+                self.shelf
+                    .set(Coefs::new(Kind::LowShelf, sr, Self::SHELF_HZ, 0.707, self.cut_db));
+                self.applied_db = self.cut_db;
+            }
+            self.shelf.process(x);
+        }
+    }
+}
+
+fn apply_gain(x: &mut [f32], db: f32) {
+    if db != 0.0 {
+        let g = lin(db);
+        x.iter_mut().for_each(|v| *v *= g);
+    }
+}
+
 pub struct Chain {
     sr: f32,
+    depop: DePopper,
+    fx: Effects,
     hpf: Filter,
     denoise: Denoiser,
     denoise_db: f32,
@@ -307,6 +419,8 @@ impl Chain {
     pub fn new(sr: f32) -> Self {
         Self {
             sr,
+            depop: DePopper::new(),
+            fx: Effects::new(sr),
             hpf: Filter::default(),
             denoise: Denoiser::new(sr),
             denoise_db: 0.0,
@@ -327,8 +441,10 @@ impl Chain {
             return ChainMeter::default();
         }
         let dt = x.len() as f32 / self.sr;
+        apply_gain(x, s.input_gain_db);
         self.hpf.set(Kind::HighPass, self.sr, s.hpf_hz, 0.707, 0.0);
         self.hpf.process(x);
+        self.depop.process(x, self.sr, &s.depop, dt);
         let before = rms_db(x);
         let denoise = self.denoise.process(x, &s.denoise);
         let cut = if denoise == denoise::Running::Off {
@@ -409,6 +525,8 @@ impl Chain {
 
         self.eq.process(x, true);
         let deess_db = self.deess.process(x, self.sr, &s.deess, dt);
+        self.fx.process(x, &s.fx);
+        apply_gain(x, s.output_gain_db);
 
         let ceil = lin(s.ceiling_db);
         let knee = 0.7 * ceil;
@@ -714,6 +832,36 @@ mod chain_tests {
             m = c.process(&mut b, &s);
         }
         assert!(m.comp_db < -0.1 && m.comp_db > -2.0, "{}", m.comp_db);
+    }
+
+    #[test]
+    fn de_popper_cuts_a_low_blast_but_not_a_voice_tone() {
+        let s = Settings {
+            depop: DePop {
+                on: true,
+                ..Default::default()
+            },
+            hpf_hz: 20.0,
+            max_gain_db: 0.0,
+            expander_ratio: 1.0,
+            ..Default::default()
+        };
+        let run = |f: f32, s: &Settings| {
+            let mut c = Chain::new(SR);
+            let mut last = 0.0;
+            for k in 0..100 {
+                let mut b = tone(f, 0.05, 480, k * 480);
+                c.process(&mut b, s);
+                last = rms_db(&b);
+            }
+            last
+        };
+        let off = Settings {
+            depop: DePop::default(),
+            ..s
+        };
+        assert!(run(60.0, &s) < run(60.0, &off) - 6.0);
+        assert!((run(400.0, &s) - run(400.0, &off)).abs() < 0.5);
     }
 
     #[test]

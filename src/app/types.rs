@@ -63,6 +63,8 @@ pub struct State {
     pub speakers: Vec<String>,
     pub phones: Option<String>,
     pub hear: bool,
+    /// How loud "Hear myself" plays, dB (0 or below).
+    pub hear_db: f32,
     pub dirty: bool,
     pub level_db: f32,
     pub login: bool,

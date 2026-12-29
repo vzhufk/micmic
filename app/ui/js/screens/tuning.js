@@ -90,6 +90,8 @@ const Tune = screen((tn) => {
   const i = Math.min(n - 1, app.local.line ?? tn.current);
   const line = tn.lines[i];
   const rec = tn.lines.some((l) => l.status === 'recording');
+  const live = line.status === 'recording';
+  const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const done = tn.lines.filter((l) => l.status === 'done');
   const move = (d) => { app.local.line = i + d; app.render(); };
   const record = (index) => { app.local.line = null; call('tune_line', { index }); };
@@ -99,13 +101,14 @@ const Tune = screen((tn) => {
         btn(`← ${t('Previous line')}`, () => move(-1), '', { disabled: i === 0 || rec }),
         ring((done.length / n) * 100, i + 1, 110),
         btn(`${t('Next line')} →`, () => move(1), '', { disabled: i >= n - 1 || rec })),
-      h('span', { class: 'mono dim', role: 'status' }, t('line {n} of {all}', { n: i + 1, all: n }),
-        line.status === 'recording' && [' · ', h('span', { class: 'amb' }, t('recording…'))]),
+      h('span', { class: 'mono dim', role: 'status' }, t('line {n} of {all}', { n: i + 1, all: n })),
+      live && h('div', { class: 'rec', role: 'timer' }, h('span', { class: 'dot' }), h('b', null, clock(line.seconds || 0)), h('span', null, t('recording…'))),
       big(line.text),
       h('p', { class: 'dim' }, t(line.hint)),
       line.problem && h('p', { class: 'warn' }, tc(line.problem)),
       h('div', { style: 'align-self:stretch;text-align:left' }, meter(tn.level.db, t('your mic'))),
-      btn(line.status === 'done' ? t('Record again') : t('Start line'), () => record(i), 'go', { style: 'min-width:220px', disabled: rec }),
+      // The same command stops the line being recorded.
+      btn(live ? ['■ ', t('Stop')] : line.status === 'done' ? t('Record again') : t('Start line'), () => record(i), live ? 'stop' : 'go', { style: 'min-width:220px', disabled: rec && !live }),
       done.length > 0 && h('div', { style: 'align-self:stretch;text-align:left;border-top:1px solid var(--line);padding-top:16px' },
         h('h2', { style: 'padding-bottom:8px' }, t('Recorded')),
         tn.lines.map((l, k) => l.status === 'done' && h('div', { class: 'line', style: 'min-height:56px', 'data-key': k },

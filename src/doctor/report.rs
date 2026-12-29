@@ -202,7 +202,7 @@ I read five test lines after {quiet} s of silence. "raw" is the microphone with 
 {problems}{measures}
 
 ## What I need from you
-Be conservative: few changes, cuts of at most 6 dB, boosts of at most 3 dB, cut before you boost, and do not boost what is missing because of the microphone itself (for example above 8 kHz on a narrow-band mic). Clipping and a very quiet raw level are fixed at the mic or in the system sound settings, not here; say so if you see them.
+Be conservative: few changes, cuts of at most 6 dB, boosts of at most 3 dB, cut before you boost, leave the fx.* voice effects alone unless I ask for them, and do not boost what is missing because of the microphone itself (for example above 8 kHz on a narrow-band mic). Clipping and a very quiet raw level are fixed at the mic or in the system sound settings, not here; say so if you see them.
 Answer with:
 1. One short paragraph on how my voice and room sound now.
 2. One shell code block with the micmic commands to run, in order. Use only the keys listed above. Start with a built-in profile if one fits.

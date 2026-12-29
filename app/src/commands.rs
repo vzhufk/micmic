@@ -50,6 +50,7 @@ commands! {
     select_phones(value: String) -> State = |c| c.select_phones(&value);
     set_mute(on: bool) -> State = |c| c.set_mute(on);
     set_hear(on: bool) -> State = |c| c.set_hear(on);
+    set_hear_level(db: f32) -> State = |c| c.set_hear_level(db);
     save() -> State = |c| c.save();
     discard() -> State = |c| c.discard();
     start() -> State = |c| c.start();
@@ -61,6 +62,7 @@ commands! {
     profile_new(name: String, from: String) -> State = |c| c.profile_new(&name, &from);
     profile_save(name: String, layer: String) -> State = |c| c.profile_save(&name, &layer);
     profile_import(json: String) -> State = |c| c.profile_import(&json);
+    profile_delete(id: String) -> State = |c| c.profile_delete(&id);
     profile_export() -> Export = |c| c.profile_export();
     open_login_items() -> () = |c| c.open_login_items();
     setup_check() -> SetupCheck = |c| c.setup_check();

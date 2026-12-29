@@ -146,6 +146,8 @@ function view() {
   const band = snd.bands[i];
   const ess = set.deess.on ? Math.round(Math.min(100, Math.max(1, (-4 - set.deess.thresh_db) * 4))) : 0;
   const essName = ess === 0 ? t('off') : ess < 34 ? t('light') : ess < 67 ? t('medium') : t('strong');
+  const pop = set.depop.on ? Math.round(set.depop.max_db) : 0;
+  const signedInt = (v, unit) => `${v > 0 ? '+' : ''}${Math.round(v)} ${unit}`;
   const mode = MODES.find((m) => m[0] === set.denoise.mode) || MODES[0];
   return page(head,
     card({},
@@ -171,12 +173,25 @@ function view() {
         `${Math.round(set.gate_depth_db)} dB`, (v) => edit((x) => { x.gate_depth_db = v; }))),
     card({ style: 'gap:0' },
       h('h2', { style: 'padding-bottom:12px' }, t('Dynamics and clean-up')),
+      knob(t('Input gain'), null, Math.round(set.input_gain_db), -24, 24, signedInt(set.input_gain_db, 'dB'), (v) => edit((x) => { x.input_gain_db = v; }), 130),
       knob(t('Auto level'), null, Math.round(set.target_db), -30, -10, `${Math.round(set.target_db)} dB`, (v) => edit((x) => { x.target_db = v; }), 130),
       knob(t('Compressor'), null, Math.round(set.comp_ratio * 2), 2, 16, `${Math.round(set.comp_ratio * 2) / 2}:1`, (v) => edit((x) => { x.comp_ratio = v / 2; }), 130),
       knob(t('De-esser'), null, ess, 0, 100, essName, (v) => edit((x) => {
         x.deess.on = v > 0;
         if (v > 0) x.deess.thresh_db = -4 - v / 4;
-      }), 130)),
+      }), 130),
+      knob(t('De-popper'), null, pop, 0, 24, pop ? `${pop} dB` : t('off'), (v) => edit((x) => {
+        x.depop.on = v > 0;
+        if (v > 0) x.depop.max_db = v;
+      }), 130),
+      knob(t('Output level'), null, Math.round(set.output_gain_db), -24, 12, signedInt(set.output_gain_db, 'dB'), (v) => edit((x) => { x.output_gain_db = v; }), 130)),
+    card({ style: 'gap:0' },
+      h('h2', { style: 'padding-bottom:12px' }, t('Voice effects')),
+      knob(t('Pitch'), null, Math.round(set.fx.pitch_st), -12, 12, signedInt(set.fx.pitch_st, 'st'), (v) => edit((x) => { x.fx.pitch_st = v; }), 130),
+      knob(t('Voice size'), null, Math.round(set.fx.formant_st), -6, 6, signedInt(set.fx.formant_st, 'st'), (v) => edit((x) => { x.fx.formant_st = v; }), 130),
+      knob(t('Reverb'), null, Math.round(set.fx.reverb_pct), 0, 100, `${Math.round(set.fx.reverb_pct)} %`, (v) => edit((x) => { x.fx.reverb_pct = v; }), 130),
+      knob(t('Echo'), null, Math.round(set.fx.echo_pct), 0, 100, `${Math.round(set.fx.echo_pct)} %`, (v) => edit((x) => { x.fx.echo_pct = v; }), 130),
+      knob(t('Echo time'), null, Math.round(set.fx.echo_ms), 20, 1000, `${Math.round(set.fx.echo_ms)} ms`, (v) => edit((x) => { x.fx.echo_ms = v; }), 130)),
     app.local.naming && card({},
       h('label', { style: 'display:flex;flex-direction:column;gap:6px' }, h('span', { class: 'dim' }, t('Name')),
         h('input', { class: 'field', value: app.local.name ?? t('My voice'), maxlength: 60, oninput: (e) => { app.local.name = e.target.value; } })),

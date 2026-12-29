@@ -9,7 +9,7 @@
 
 use crate::dsp::biquad::{Filter, Kind};
 use crate::dsp::resample::Resampler;
-use crate::dsp::{Chain, ChainMeter, NoiseFloor, Settings, denoise, lin, rms_db};
+use crate::dsp::{Chain, ChainMeter, NoiseFloor, Settings, denoise, fx, lin, rms_db};
 use crate::picker::Picker;
 use crate::take::{Clip, ClipReader};
 use cpal::traits::{DeviceTrait, StreamTrait};
@@ -52,6 +52,8 @@ pub struct Control {
     /// Every voice chain skipped (`micmic bypass`), to hear the mics as they are.
     /// The settings are kept.
     pub bypass: bool,
+    /// How loud you hear yourself (headphone output only), dB. Callers are not affected.
+    pub monitor_db: f32,
 }
 
 impl Default for Control {
@@ -67,6 +69,7 @@ impl Default for Control {
             voice: true,
             muted: false,
             bypass: false,
+            monitor_db: 0.0,
         }
     }
 }
@@ -215,6 +218,7 @@ pub struct Params {
     pub settings: Settings,
     pub voice: bool,
     pub bypass: bool,
+    pub monitor_db: f32,
 }
 
 /// Index in `Params::mics` that always holds default mic settings.
@@ -234,6 +238,11 @@ impl Control {
             settings: self.settings.clamped(),
             voice: self.voice,
             bypass: self.bypass,
+            monitor_db: if self.monitor_db.is_finite() {
+                self.monitor_db.clamp(-30.0, 0.0)
+            } else {
+                0.0
+            },
         }
     }
 
@@ -428,6 +437,9 @@ pub fn start(shared: &Arc<Shared>, mics: Vec<MicDev>, out: Device) -> Res<Runnin
     let (params_id, prx, first) = shared.register_params();
     let mut mixer = Mixer::new(Source::Live(cons), map, sr as f32, first, Some(shared.clone()));
     mixer.params_rx = Some(prx);
+    mixer.monitor = out
+        .description()
+        .is_ok_and(|d| !crate::devices::is_cable(d.name()));
     let taps = mics
         .iter()
         .map(|m| {
@@ -861,6 +873,8 @@ struct Mixer {
     chains: Vec<Chain>,
     /// Offline: the layer to render.
     solo: u8,
+    /// The output is for the speaker's own ears, not a call app.
+    monitor: bool,
     mono: Vec<f32>,
     prev_active: usize,
     params: Params,
@@ -890,7 +904,9 @@ impl Mixer {
             bufs: vec![Vec::with_capacity(pre); n],
             delayed: vec![Vec::with_capacity(pre); n],
             delays: (0..n)
-                .map(|_| DelayLine::new((sr * MAX_DELAY_MS / 1000.0) as usize + denoise::MAX_LATENCY))
+                .map(|_| {
+                    DelayLine::new((sr * MAX_DELAY_MS / 1000.0) as usize + denoise::MAX_LATENCY + fx::LATENCY)
+                })
                 .collect(),
             notches: vec![[Filter::default(); 2]; n],
             floors: (0..n).map(|_| NoiseFloor::new()).collect(),
@@ -902,6 +918,7 @@ impl Mixer {
             chain: Chain::new(sr),
             chains: (0..n).map(|_| Chain::new(sr)).collect(),
             solo: MIX,
+            monitor: false,
             mono: Vec::with_capacity(pre),
             prev_active: 0,
             params,
@@ -920,7 +937,7 @@ impl Mixer {
     fn chain_latency(&self, i: usize) -> usize {
         let cfg = self.mic(i);
         if cfg.voice && !self.params.bypass {
-            cfg.settings.denoise.mode.latency(self.sr)
+            cfg.settings.denoise.mode.latency(self.sr) + cfg.settings.fx.latency()
         } else {
             0
         }
@@ -1092,6 +1109,9 @@ impl Mixer {
         let meter = self.mix_chain(active);
         if !playing {
             self.mono.fill(0.0);
+        } else if self.monitor && self.params.monitor_db != 0.0 {
+            let g = lin(self.params.monitor_db);
+            self.mono.iter_mut().for_each(|v| *v *= g);
         }
         if let Ok(mut snap) = shared.snapshot.try_write() {
             snap.active = active;
@@ -1224,6 +1244,16 @@ mod tests {
         c.settings.macros.air.gain_db = 2.0;
         c.settings.deess.on = true;
         c.settings.denoise.mode = crate::dsp::denoise::Mode::Rnnoise;
+        c.settings.input_gain_db = 3.0;
+        c.settings.output_gain_db = -3.0;
+        c.settings.depop.on = true;
+        c.settings.fx = crate::dsp::fx::Fx {
+            pitch_st: 2.0,
+            formant_st: -1.0,
+            reverb_pct: 20.0,
+            echo_pct: 20.0,
+            echo_ms: 120.0,
+        };
         c.mics[0].notches[0].on = true;
         // A mic with its own chain.
         c.mics[1].voice = true;

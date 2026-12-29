@@ -4,6 +4,7 @@ use super::*;
 use crate::analyze::{self, Aim, Measures, Suggestion};
 use crate::dsp::Settings;
 use crate::dsp::denoise::Mode;
+use crate::dsp::fx::Fx;
 use crate::engine::{self, Control, MIX};
 #[cfg(test)]
 use crate::profile::{PRESETS, Profile};
@@ -45,16 +46,29 @@ pub fn render(c: &Control, t: u8, take: &Take, settings: Option<Settings>) -> Re
         *on = true;
     }
     let audio = engine::render(&pc, take.clip.clone(), t);
-    let mut m = analyze::measure(&audio, take.clip.sr, &take.seg, false);
+    let settings = pc.layer(t).map(|l| *l.0).unwrap_or_default();
+    // Effects are a matter of taste: heard, but left out of what is measured.
+    let plain = settings.fx != Fx::default();
+    if let (true, Some((ls, _, _))) = (plain, pc.layer_mut(t)) {
+        ls.fx = Fx::default();
+    }
+    let dry = plain.then(|| engine::render(&pc, take.clip.clone(), t));
+    let mut m = analyze::measure(dry.as_ref().unwrap_or(&audio), take.clip.sr, &take.seg, false);
     m.narrowband |= take.m.narrowband;
     let score = analyze::score(&m);
-    let settings = pc.layer(t).map(|l| *l.0).unwrap_or_default();
     Render {
         settings,
         audio,
         m,
         score,
     }
+}
+
+/// The user's own gains and effects, which no profile or fix should drop.
+fn keep_own(from: &Settings, to: &mut Settings) {
+    to.input_gain_db = from.input_gain_db;
+    to.output_gain_db = from.output_gain_db;
+    to.fx = from.fx;
 }
 
 /// Another active layer already suppresses noise: a second suppressor only adds
@@ -130,6 +144,7 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
             .iter()
             .map(|(id, name, voice)| {
                 let mut voice = *voice;
+                keep_own(&from, &mut voice);
                 if let Some(cap) = cap.filter(|_| id.starts_with("builtin:")) {
                     voice.hpf_hz = voice.hpf_hz.min(cap);
                 }
@@ -148,6 +163,16 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
         _ => (None, start),
     };
 
+    // `micmic profile use` would drop these: say them too.
+    let own: Vec<analyze::Change> = base
+        .as_ref()
+        .and_then(|(id, _)| profiles.iter().find(|p| &p.0 == id))
+        .map(|p| {
+            let mut kept = p.2;
+            keep_own(&from, &mut kept);
+            changes_between(&p.2, &kept)
+        })
+        .unwrap_or_default();
     let elsewhere = denoise_elsewhere(c, t);
     let start = cur.settings;
     let mut steps: Vec<Step> = Vec::new();
@@ -166,6 +191,18 @@ pub fn plan(c: &Control, t: u8, take: &Take, profiles: &[Choice]) -> Plan {
                     path: "hpf_hz".into(),
                     value: json!(cur.settings.hpf_hz),
                 }],
+                aim: Aim::Voice,
+            },
+            before: cur.m.clone(),
+            after: cur.m.clone(),
+        });
+    }
+    if !own.is_empty() {
+        steps.push(Step {
+            fix: Suggestion {
+                title: "Keep your gain and effects".into(),
+                why: "They are your choice, not the profile's.".into(),
+                changes: own,
                 aim: Aim::Voice,
             },
             before: cur.m.clone(),
@@ -275,7 +312,7 @@ pub(crate) fn effect(aim: Aim, b: &Measures, a: &Measures) -> Option<String> {
             "\"s\" peaks {:.0} -> {:.0} dB",
             b.sibilance_db, a.sibilance_db
         )),
-        Aim::Pops => Some(format!(
+        Aim::Pops | Aim::Blast => Some(format!(
             "pops {:.0} -> {:.0} a minute",
             b.plosives_per_min, a.plosives_per_min
         )),

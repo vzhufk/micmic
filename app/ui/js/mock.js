@@ -55,6 +55,7 @@ const state = {
   speakers: ['Speakers'],
   phones: null,
   hear: false,
+  hear_db: 0,
   dirty: false,
   level_db: -22,
   login: true,
@@ -78,6 +79,10 @@ const SETTINGS = {
     .map(([freq_hz, gain_db]) => ({ on: true, kind: 'peak', freq_hz, gain_db, q: 1 })),
   deess: { on: true, freq_hz: 6500, thresh_db: -12, max_db: 6 },
   denoise: { mode: 'rnnoise', amount: 70 },
+  input_gain_db: 0,
+  output_gain_db: 0,
+  depop: { on: false, thresh_db: -8, max_db: 12 },
+  fx: { pitch_st: 0, formant_st: 0, reverb_pct: 0, echo_pct: 0, echo_ms: 250 },
 };
 let settings = structuredClone(SETTINGS);
 const GHOST = [0.2, 0.34, 0.48, 0.62, 0.69, 0.72, 0.74, 0.74, 0.74, 0.76, 0.74, 0.7, 0.66, 0.62, 0.61, 0.62, 0.65, 0.66, 0.63, 0.56, 0.48, 0.39, 0.3, 0.23];
@@ -204,6 +209,7 @@ const COMMANDS = {
   select_phones: ({ value }) => draft({ phones: value }),
   set_mute: ({ on }) => { state.muted = on; if (!on && state.problem?.code === 'F5') state.problem = null; return view(); },
   set_hear: ({ on }) => { state.hear = on; return view(); },
+  set_hear_level: ({ db }) => { state.hear_db = db; return view(); },
   save: () => { state.dirty = false; saved = structuredClone(state); return view(); },
   discard: () => { Object.assign(state, structuredClone(saved), { dirty: false }); return view(); },
   start: () => { state.air = 'on'; return view(); },
@@ -225,6 +231,10 @@ const COMMANDS = {
     return draft(layer === 'mix' ? { profile: id } : {});
   },
   profile_import: ({ json }) => COMMANDS.profile_save({ name: String(JSON.parse(json).name || 'Imported') }),
+  profile_delete: ({ id }) => {
+    state.profiles = state.profiles.filter((p) => p.id !== id);
+    return draft(state.profile === id ? { profile: '' } : {});
+  },
   profile_export: () => ({ filename: 'profile.json', json: PROFILE_JSON }),
   profile_export_file: () => ({ filename: 'Downloads/profile.json', json: PROFILE_JSON }),
   setup_check: () => ({ items: checkItems() }),
@@ -258,6 +268,7 @@ const COMMANDS = {
       if (!tune.room.recording) until = 0;
     }
     const rec = tune.lines.findIndex((l) => l.status === 'recording');
+    if (rec >= 0) tune.lines[rec].seconds = Math.min(2.5, 2.5 - (until - Date.now()) / 1000);
     if (rec >= 0 && Date.now() > until) {
       tune.lines[rec].status = 'done';
       tune.current = Math.min(tune.lines.length - 1, rec + 1);
@@ -274,6 +285,8 @@ const COMMANDS = {
     return structuredClone(tune);
   },
   tune_line: ({ index }) => {
+    // A second call on the recording line stops it.
+    if (tune.lines[index].status === 'recording') { until = 0; return structuredClone(tune); }
     tune.phase = 'lines';
     tune.current = index;
     Object.assign(tune.lines[index], { status: 'recording', problem: null });

@@ -673,5 +673,19 @@
  "Use this mix": "Вибрати цей мікс",
  "Setup": "Налаштування",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Пройти початкові кроки ще раз. Ваші профілі й налаштування збережуться.",
- "Restart onboarding process": "Почати ознайомлення знову"
+ "Restart onboarding process": "Почати ознайомлення знову",
+ "Stop": "Зупинити",
+ "Delete": "Видалити",
+ "Delete {name}? This cannot be undone.": "Видалити {name}? Це неможливо скасувати.",
+ "Input gain": "Вхідне підсилення",
+ "De-popper": "Депопер",
+ "Output level": "Вихідний рівень",
+ "Voice effects": "Голосові ефекти",
+ "Pitch": "Висота",
+ "Voice size": "Розмір голосу",
+ "Reverb": "Реверберація",
+ "Echo": "Луна",
+ "Echo time": "Час луни",
+ "Hearing volume": "Гучність самопрослуховування",
+ "Only for your ears. Callers are not affected.": "Лише для ваших вух. Співрозмовників це не зачіпає."
 }

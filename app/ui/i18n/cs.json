@@ -673,5 +673,19 @@
  "Use this mix": "Použít tento mix",
  "Setup": "Nastavení aplikace",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Projděte úvodní kroky znovu. Profily a nastavení zůstanou.",
- "Restart onboarding process": "Spustit úvodní nastavení znovu"
+ "Restart onboarding process": "Spustit úvodní nastavení znovu",
+ "Stop": "Zastavit",
+ "Delete": "Smazat",
+ "Delete {name}? This cannot be undone.": "Smazat {name}? Tuto akci nelze vrátit.",
+ "Input gain": "Vstupní zesílení",
+ "De-popper": "Tlumič ražených hlásek",
+ "Output level": "Výstupní úroveň",
+ "Voice effects": "Hlasové efekty",
+ "Pitch": "Výška hlasu",
+ "Voice size": "Velikost hlasu",
+ "Reverb": "Dozvuk",
+ "Echo": "Ozvěna",
+ "Echo time": "Čas ozvěny",
+ "Hearing volume": "Hlasitost příposlechu",
+ "Only for your ears. Callers are not affected.": "Jen pro vaše uši. Na volající to nemá vliv."
 }

@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { tc } from '../core.js';
 import { app, call, go, isSetup, step } from '../app.js';
-import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow, speakerWarning } from '../ui.js';
+import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, slider, sw, titleRow, speakerWarning } from '../ui.js';
 import { profileName } from './home.js';
 
 function newProfileView() {
@@ -51,6 +51,17 @@ async function importProfile(e) {
   }
 }
 
+// Deleting takes two clicks: the first turns the row into a question.
+function ownProfiles() {
+  const mine = app.state.profiles.filter((p) => p.kind === 'user' || p.kind === 'adaptive');
+  const ask = (id) => { app.local.doomed = id; app.render(); };
+  const remove = async (id) => { if ((await call('profile_delete', { id })) !== undefined) ask(null); };
+  return mine.map((p) => (app.local.doomed === p.id
+    ? row(profileName(p), t('Delete {name}? This cannot be undone.', { name: profileName(p) }), null,
+      btn(t('Cancel'), () => ask(null)), btn(t('Delete'), () => remove(p.id), 'stop'))
+    : row(profileName(p), '', null, btn(t('Delete'), () => ask(p.id)))));
+}
+
 function settingsView() {
   const st = app.state;
   const lang = st.languages.find((x) => x.code === st.language) || st.languages[0];
@@ -60,13 +71,17 @@ function settingsView() {
     section(t('Listening'), line(t('Listening device'), speakerWarning() || t('Used by Hear myself'),
       dropdown(h('span', { class: 'grow' }, st.phones || t('System default')), [
         ...[...st.headphones, ...st.speakers].map((p) => ({ label: p, sel: p === st.phones, pick: () => call('select_phones', { value: p }) })),
-      ], { style: 'flex:0 1 260px' }))),
+      ], { style: 'flex:0 1 260px' })),
+      line(t('Hearing volume'), t('Only for your ears. Callers are not affected.'),
+        slider(Math.round(st.hear_db), -30, 0, (db) => call('set_hear_level', { db }), { 'aria-label': t('Hearing volume'), 'aria-valuetext': `${Math.round(st.hear_db)} dB` }),
+        h('span', { class: 'mono dim', style: 'width:64px;text-align:right' }, `${Math.round(st.hear_db)} dB`))),
     section(t('Profiles'),
       line(t('Import a profile'), t('Add one from a file'),
         h('input', { type: 'file', id: 'import', accept: '.json,application/json', hidden: true, onchange: importProfile }),
         btn(t('Import…'), () => document.getElementById('import').click())),
       line(t('Export current profile'), t('Save it as a file to share'), btn(t('Export…'), exportProfile)),
-      app.local.note && h('span', { class: 'good', role: 'status' }, app.local.note)),
+      app.local.note && h('span', { class: 'good', role: 'status' }, app.local.note),
+      ownProfiles()),
     section(t('App'),
       line(t('Language'), t('Follows your computer until you pick one'),
         dropdown([flag(lang.code), h('span', { class: 'grow' }, lang.name)], [

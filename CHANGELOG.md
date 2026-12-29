@@ -6,6 +6,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+### Added
+- Input gain, output level and a de-popper; voice effects (pitch, voice size, reverb, echo); hearing volume for "Hear myself" (`micmic setup monitor_db=-6`). All in the app, `micmic set`, the AI prompt; the doctor suggests input gain and the de-popper.
+- The tray icon shows whether you are on air, muted, waiting or off.
+- The release workflow signs the desktop apps when signing secrets are set.
+
 ### Changed
 - macOS 14.2 and newer: the background run opens your mics only while an app records from the virtual mic, and closes them a few seconds after. The first moment of a call may be lost.
 

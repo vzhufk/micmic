@@ -132,3 +132,5 @@ html{background:#12100e;color-scheme:dark}
 @media (prefers-color-scheme:light){html{background:#f7f3ec;color-scheme:light}}
 html:has(.st[data-theme=dark]){background:#12100e;color-scheme:dark}
 html:has(.st[data-theme=light]){background:#f7f3ec;color-scheme:light}
+.rec{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--bad);font-weight:600}.rec b{font:700 28px var(--mono);font-variant-numeric:tabular-nums}.rec .dot{width:12px;height:12px;animation:blink 1s steps(2,start) infinite}@keyframes blink{to{visibility:hidden}}@media (prefers-reduced-motion:reduce){.rec .dot{animation:none}}
+.st .btn.stop{background:var(--bad);border-color:var(--bad);color:var(--bg);font-weight:600}

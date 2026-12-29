@@ -1,6 +1,7 @@
 //! The supervisor: opens the chosen devices, keeps them open, follows config.json,
 //! writes the heartbeat and stops when asked. It prints only through `service::say`.
 
+use crate::demand;
 use crate::devices::{self, find, inputs, is_virtual, outputs};
 use crate::engine::{self, Control, MAX_MICS, MicCfg, MicDev, Res, Running, Shared};
 use crate::linux_mic;
@@ -8,7 +9,7 @@ use crate::service::{self, Live};
 use crate::store::Store;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Linux: MicMic was made at start (`linux_mic`), so "auto" plays to the sound server.
 pub static LINUX_MICMIC: AtomicBool = AtomicBool::new(false);
@@ -83,6 +84,9 @@ pub fn supervise(
     let wants = || service::feeds_callers(&shared.control().out, live.monitor().is_some());
     // Why it must not now: another micmic feeds them (checked every tick).
     let held = || service::held_off(service::status(store).as_ref(), service::now(), me, wants());
+    // A background run opens the mics only while a call app records (`demand`).
+    let mut gate = demand::Gate::default();
+    let mut idle_now = |feeds: bool| background && feeds && gate.idle(demand::listening(), Instant::now());
     loop {
         let why = held();
         // No mic was there when the run began (at login, devices can be late).
@@ -92,11 +96,23 @@ pub fn supervise(
         }
         // Selected mics not connected when the devices were opened.
         let mut missing = 0;
+        let idle = idle_now(wants() && why.is_none());
         let (running, out_name, waiting) = match &why {
             Some(why) => {
                 say(format!("Not feeding callers: {why}"));
                 (None, String::new(), why.clone())
             }
+            None if idle => match pick(host, shared) {
+                Ok(p) => {
+                    say("Mics closed until an app records from the virtual mic.".into());
+                    missing = p.missing.len();
+                    (None, p.out_name, String::new())
+                }
+                Err(e) => {
+                    say(format!("waiting for devices: {e}"));
+                    (None, String::new(), e.to_string())
+                }
+            },
             None => match open(host, shared) {
                 Ok((run, out_name, msg)) => {
                     say(msg);
@@ -114,6 +130,7 @@ pub fn supervise(
         } else {
             devices::call_mic(&out_name, &devices::names(host))
         };
+        beat.idle = idle && waiting.is_empty();
         beat.beat(store, shared, &out_name, &waiting, wants() && why.is_none(), true);
         let mut waited = 0;
         loop {
@@ -129,7 +146,7 @@ pub fn supervise(
                 std::process::exit(0);
             }
             // Another micmic began feeding callers, or the one that did is gone.
-            if why_now.is_some() != why.is_some() {
+            if why_now.is_some() != why.is_some() || idle_now(feeds) != idle {
                 break;
             }
             beat.beat(store, shared, &out_name, &waiting, feeds, false);
@@ -231,8 +248,15 @@ pub fn mic_devs(host: &cpal::Host, c: &engine::Control) -> (Vec<MicDev>, Vec<Str
     (chosen, missing)
 }
 
-/// Open the devices: the streams, the output's name and what to say about them.
-fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String)> {
+/// The devices `open` would use.
+struct Picked {
+    chosen: Vec<MicDev>,
+    missing: Vec<String>,
+    out_name: String,
+    out_dev: cpal::Device,
+}
+
+fn pick(host: &cpal::Host, shared: &Shared) -> Res<Picked> {
     let c = shared.control();
     let (chosen, missing) = mic_devs(host, &c);
     if chosen.is_empty() {
@@ -255,8 +279,23 @@ fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String
     } else {
         find(&outs, &c.out).ok_or_else(|| format!("output {:?} not found", c.out))?
     };
-    let out_name = out_name.clone();
-    let run = engine::start(shared, chosen, out_dev.clone())?;
+    Ok(Picked {
+        chosen,
+        missing,
+        out_name: out_name.clone(),
+        out_dev: out_dev.clone(),
+    })
+}
+/// Open the devices: the streams, the output's name and what to say about them.
+fn open(host: &cpal::Host, shared: &Arc<Shared>) -> Res<(Running, String, String)> {
+    let Picked {
+        chosen,
+        missing,
+        out_name,
+        out_dev,
+    } = pick(host, shared)?;
+    let c = shared.control();
+    let run = engine::start(shared, chosen, out_dev)?;
     let to = if devices::is_cable(&out_name) {
         let call = devices::call_mic(&out_name, &devices::names(host));
         format!("{call} (pick it as the microphone in call apps)")

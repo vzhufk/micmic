@@ -82,8 +82,10 @@ pub fn gather(host: &cpal::Host, store: &Store) -> Facts {
 fn settled(store: &Store) -> Option<Status> {
     loop {
         let s = service::status(store)?;
-        let early =
-            s.waiting.is_empty() && s.in_db <= -99.0 && service::now().saturating_sub(s.started) < SETTLE_S;
+        let early = s.waiting.is_empty()
+            && !s.idle
+            && s.in_db <= -99.0
+            && service::now().saturating_sub(s.started) < SETTLE_S;
         if !early {
             return Some(s);
         }
@@ -210,6 +212,9 @@ pub fn report(f: &Facts) -> Vec<Item> {
         )
     } else if s.muted {
         item(Note, "Running", "muted".into(), "micmic unmute")
+    } else if s.idle {
+        let detail = format!("idle until an app records from \"{}\"", s.call_mic());
+        item(Good, "Running", detail, "")
     } else if s.in_db <= -99.0 {
         item(
             Fail,

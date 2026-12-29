@@ -7,6 +7,7 @@ pub mod analyze;
 pub mod app;
 pub mod autostart;
 pub mod check;
+pub mod demand;
 pub mod devices;
 pub mod doctor;
 pub mod draft;

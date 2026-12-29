@@ -6,6 +6,7 @@
 //!   a test can plug devices in and out.
 //! - `mics/NAME.wav`: what that mic hears (16-bit mono 48 kHz), looped from the start
 //!   of each stream; silence without it.
+//! - `idle`: while it exists, no call app records from the cable (`demand`).
 //! - `stall`: while it exists the mics deliver nothing (a gap).
 //! - `out/NAME.pcm`: what was played there (16-bit mono 48 kHz).
 //! - the login item and `launchctl` / registry calls (`autostart`), instead of the

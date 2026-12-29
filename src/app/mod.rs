@@ -131,7 +131,7 @@ fn run_problem(s: Option<&Status>, c: &Control) -> Option<AppError> {
     if s.muted {
         return e("F5", "callers hear silence");
     }
-    if s.in_db <= -99.0 && service::now().saturating_sub(s.started) >= 3 {
+    if !s.idle && s.in_db <= -99.0 && service::now().saturating_sub(s.started) >= 3 {
         return e("F6", "only silence from the mic");
     }
     None

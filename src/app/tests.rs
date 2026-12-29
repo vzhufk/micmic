@@ -471,3 +471,20 @@ fn done_only_when_the_heartbeat_proves_it() {
         not(|s| s.output = "Headphones".into(), "F4");
     }
 }
+
+#[test]
+fn deleting_a_profile_keeps_the_sound_and_spares_the_built_ins() {
+    let r = rig("delete");
+    let s = r.app.profile_new("Mine", "builtin:podcast").unwrap();
+    assert_eq!(s.profile, "user:mine");
+    r.app.save().unwrap();
+    let sound = r.app.sound_get("mix").unwrap().settings;
+
+    let s = r.app.profile_delete("user:mine").unwrap();
+    assert!(s.profiles.iter().all(|p| p.id != "user:mine"));
+    assert_eq!(s.profile, "");
+    assert_eq!(r.app.sound_get("mix").unwrap().settings, sound);
+    assert_eq!(r.app.store.read_control().unwrap().profile, "");
+    assert!(r.app.profile_delete("builtin:podcast").is_err());
+    assert!(r.app.profile_delete("user:mine").is_err());
+}

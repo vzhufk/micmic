@@ -242,6 +242,8 @@ pub enum Aim {
     Noise,
     Region(&'static str),
     Sibilance,
+    /// Pops again, with the de-popper (after the low cut has had its turn).
+    Blast,
     /// Fitted to the voice itself (its pitch or level), not to a reading of the take.
     Voice,
 }
@@ -886,6 +888,30 @@ pub fn candidates(raw: &Measures, now: &Measures, s: &Settings, denoise_elsewher
         );
     }
 
+    // Still popping: duck the lows only while it happens.
+    if now.plosives_per_min > 4.0 && !s.depop.on {
+        add(
+            "De-popper on".into(),
+            "Turns down the air blasts of \"p\" and \"b\" only while they happen.",
+            Aim::Blast,
+            vec![("depop.on".into(), json!(true))],
+        );
+    }
+
+    // Too quiet for the auto-level to reach: more input gain, keeping peak headroom.
+    let short = s.target_db - (raw.speech_db + s.input_gain_db + s.max_gain_db);
+    let room = -6.0 - (raw.peak_db + s.input_gain_db);
+    let more = short.min(room).min(12.0 - s.input_gain_db).floor();
+    if raw.speech_seconds >= 1.0 && more >= 3.0 {
+        let gain = s.input_gain_db + more;
+        add(
+            format!("Input gain {gain:+.0} dB"),
+            "Your voice is too quiet for the auto-level alone.",
+            Aim::Voice,
+            vec![("input_gain_db".into(), json!(gain))],
+        );
+    }
+
     // Hum: a narrow notch, once.
     if let Some(t) = raw.tones.first() {
         let have = s.eq.iter().any(|b| b.on && (b.freq_hz / t.hz - 1.0).abs() < 0.03);
@@ -1029,6 +1055,7 @@ pub fn helped(aim: Aim, before: &Measures, after: &Measures) -> bool {
         Aim::Noise => after.snr_db >= before.snr_db + 3.0,
         Aim::Sibilance => after.sibilance_db <= before.sibilance_db - 1.0,
         Aim::Pops => after.plosives_per_min <= before.plosives_per_min,
+        Aim::Blast => after.plosives_per_min < before.plosives_per_min,
         Aim::Hum | Aim::Voice => true,
     }
 }

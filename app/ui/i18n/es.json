@@ -673,5 +673,19 @@
  "Use this mix": "Usar esta mezcla",
  "Setup": "Configuración",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Repetir los pasos iniciales. Tus perfiles y ajustes se conservan.",
- "Restart onboarding process": "Reiniciar la configuración inicial"
+ "Restart onboarding process": "Reiniciar la configuración inicial",
+ "Stop": "Detener",
+ "Delete": "Eliminar",
+ "Delete {name}? This cannot be undone.": "¿Eliminar {name}? No se puede deshacer.",
+ "Input gain": "Ganancia de entrada",
+ "De-popper": "Antipop",
+ "Output level": "Nivel de salida",
+ "Voice effects": "Efectos de voz",
+ "Pitch": "Tono",
+ "Voice size": "Tamaño de la voz",
+ "Reverb": "Reverberación",
+ "Echo": "Eco",
+ "Echo time": "Tiempo de eco",
+ "Hearing volume": "Volumen de escucha",
+ "Only for your ears. Callers are not affected.": "Solo para tus oídos. No afecta a quienes te escuchan."
 }

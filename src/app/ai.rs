@@ -102,6 +102,14 @@ fn parse(store: &Store, from: &Settings, text: &str) -> Option<Answer> {
 fn label(path: &str) -> String {
     match path {
         "hpf_hz" => "Low cut".into(),
+        "input_gain_db" => "Input gain".into(),
+        "output_gain_db" => "Output level".into(),
+        "depop.on" => "De-popper".into(),
+        "fx.pitch_st" => "Pitch".into(),
+        "fx.formant_st" => "Voice size".into(),
+        "fx.reverb_pct" => "Reverb".into(),
+        "fx.echo_pct" => "Echo".into(),
+        "fx.echo_ms" => "Echo time".into(),
         "comp_ratio" => "Compressor ratio".into(),
         "comp_thresh_db" => "Compressor threshold".into(),
         "target_db" => "Loudness".into(),

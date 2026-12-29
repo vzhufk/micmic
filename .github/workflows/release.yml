@@ -79,11 +79,43 @@ jobs:
       - name: Third-party notices
         shell: bash
         run: scripts/third-party-notices.sh --app
+      # Signing is optional: without the secrets the apps are built unsigned.
+      - name: Apple certificate
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          # Tauri reads these; an empty one would fail the build, so set only what exists.
+          [ -n "$APPLE_CERTIFICATE" ] || exit 0
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -z "${!v}" ] || printf '%s<<END_OF_VALUE\n%s\nEND_OF_VALUE\n' "$v" "${!v}" >> "$GITHUB_ENV"
+          done
+      - name: Windows certificate
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) { exit 0 }
+          $pfx = Join-Path $env:RUNNER_TEMP cert.pfx
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          $sign = @{ bundle = @{ windows = @{ certificateThumbprint = $cert.Thumbprint; digestAlgorithm = 'sha256'; timestampUrl = 'http://timestamp.digicert.com' } } }
+          $sign | ConvertTo-Json -Depth 4 | Set-Content app/signing.json
       - name: Bundle
         shell: bash
         working-directory: app
         run: |
-          cargo tauri build ${{ matrix.args }} --bundles ${{ matrix.bundles }} \
+          sign=(); [ ! -f signing.json ] || sign=(--config signing.json)
+          cargo tauri build ${sign[@]+"${sign[@]}"} ${{ matrix.args }} --bundles ${{ matrix.bundles }} \
             --config '{"bundle":{"resources":["THIRD-PARTY-NOTICES","../LICENSE-MIT","../LICENSE-APACHE"]}}'
       - name: Name the files
         shell: bash
@@ -122,7 +154,7 @@ jobs:
 
           The app needs the virtual mic driver: BlackHole on macOS, VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
 
-          Installers are not signed: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
+          If your system warns that an app is unsigned: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
 
           The other files are the [command line](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md). Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
           EOF

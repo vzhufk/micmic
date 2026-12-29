@@ -40,8 +40,10 @@ pub fn show_value(v: &Value) -> String {
 
 /// The voice chain in signal order, and the keys of each stage (a name covers all
 /// keys under it). EQ cuts and boosts share their keys, so they are listed once.
-pub const STAGES: [(&str, &[&str]); 8] = [
+pub const STAGES: [(&str, &[&str]); 12] = [
+    ("input gain", &["input_gain_db"]),
     ("high-pass", &["hpf_hz"]),
+    ("de-popper", &["depop.on", "depop.thresh_db", "depop.max_db"]),
     ("denoise", &["denoise.mode", "denoise.amount"]),
     (
         "EQ",
@@ -79,6 +81,17 @@ pub const STAGES: [(&str, &[&str]); 8] = [
         "de-esser",
         &["deess.on", "deess.freq_hz", "deess.thresh_db", "deess.max_db"],
     ),
+    (
+        "effects",
+        &[
+            "fx.pitch_st",
+            "fx.formant_st",
+            "fx.reverb_pct",
+            "fx.echo_pct",
+            "fx.echo_ms",
+        ],
+    ),
+    ("output", &["output_gain_db"]),
     ("limiter", &["ceiling_db"]),
 ];
 

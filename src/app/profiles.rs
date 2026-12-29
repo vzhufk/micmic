@@ -14,6 +14,15 @@ pub(super) fn current(c: &Control) -> String {
     }
 }
 
+/// No layer of `c` points at profile `id` any more.
+fn forget(c: &mut Control, id: &str) {
+    for layer in c.layers_using(id) {
+        if let Some((_, profile, _)) = c.layer_mut(layer) {
+            profile.clear();
+        }
+    }
+}
+
 impl App {
     pub(super) fn profile_list(&self) -> Vec<ProfileInfo> {
         let ranking = self.store.ranking().unwrap_or_default();
@@ -91,6 +100,25 @@ impl App {
                 Some(k) => (i.draft.mics[k].profile, i.draft.mics[k].voice) = (id, true),
             }
             i.draft.bypass = false;
+            Ok(())
+        })
+    }
+
+    /// Delete one of the user's profiles. Layers using it keep their sound.
+    pub fn profile_delete(&self, id: &str) -> Result<State> {
+        self.edit(|app, i| {
+            if !id.starts_with("user:") {
+                return Err(AppError::other("built-in profiles cannot be deleted"));
+            }
+            app.store.delete(id)?;
+            if app.store.config_path().exists()
+                && let Ok(mut c) = app.store.read_control()
+            {
+                forget(&mut c, id);
+                app.store.save_control(&c).map_err(|e| AppError::new("F1", e))?;
+            }
+            app.refresh(i);
+            forget(&mut i.draft, id);
             Ok(())
         })
     }

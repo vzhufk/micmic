@@ -673,5 +673,19 @@
  "Use this mix": "Diesen Mix verwenden",
  "Setup": "Einrichtung",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Die ersten Schritte noch einmal durchlaufen. Profile und Einstellungen bleiben erhalten.",
- "Restart onboarding process": "Einrichtung neu starten"
+ "Restart onboarding process": "Einrichtung neu starten",
+ "Stop": "Stopp",
+ "Delete": "Löschen",
+ "Delete {name}? This cannot be undone.": "{name} löschen? Das lässt sich nicht rückgängig machen.",
+ "Input gain": "Eingangsverstärkung",
+ "De-popper": "Plopp-Filter",
+ "Output level": "Ausgangspegel",
+ "Voice effects": "Stimmeffekte",
+ "Pitch": "Tonhöhe",
+ "Voice size": "Stimmgröße",
+ "Reverb": "Hall",
+ "Echo": "Echo",
+ "Echo time": "Echozeit",
+ "Hearing volume": "Mithörlautstärke",
+ "Only for your ears. Callers are not affected.": "Nur für deine Ohren. Anrufer hören keinen Unterschied."
 }

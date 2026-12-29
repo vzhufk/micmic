@@ -22,7 +22,7 @@
 ## What you get
 - **One virtual mic** for Teams, Zoom, Discord or any call app.
 - **Tune my voice**: a level check, five short lines, plain-words findings, then listen to now against proposed and apply, or undo. Or paste a prompt into your own AI chat and paste its answer back.
-- **Noise suppression, equaliser, auto-level, compressor, de-esser**, with fifteen built-in profiles and your own.
+- **Noise suppression, equaliser, auto-level, compressor, de-esser, de-popper, voice effects**, with fifteen built-in profiles and your own.
 - **Several mics**: the clearest one wins, or mix them with per-mic delay and level.
 - **Guided setup** that explains every failure and how to get past it, a tray menu, dark and light themes, eleven languages.
 
@@ -78,7 +78,7 @@ The result is under `target/release/bundle/`. On Linux the build needs the libra
 
 ## What it does
 - **Mic choice**: auto-pick the clearest mic (speech above its own noise floor, crossfaded, with hysteresis), fix one, or **overlay** them with per-mic delay and level.
-- **Voice chain**: high-pass, noise suppression (RNNoise or a gentle spectral filter), EQ cuts, expander, auto-level (lifts a quiet voice and turns a loud one down to a steady speech level, -20 dBFS by default; `target_db`, `max_gain_db`, `max_cut_db`), compressor, EQ boosts (six emphasis controls and eight free bands), de-esser, limiter.
+- **Voice chain**: input gain, high-pass, de-popper, noise suppression (RNNoise or a gentle spectral filter), EQ cuts, expander, auto-level (lifts a quiet voice and turns a loud one down to a steady speech level, -20 dBFS by default; `target_db`, `max_gain_db`, `max_cut_db`), compressor, EQ boosts (six emphasis controls and eight free bands), de-esser, voice effects (pitch, voice size, reverb, echo), output level, limiter.
 - **Notch filters**: two per mic, for hum and whistles.
 - **Profiles**: fifteen built-ins; save, share and import your own as JSON. The doctor marks the ones that fit your voice.
 

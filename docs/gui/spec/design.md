@@ -43,7 +43,7 @@ State {
   mic: "auto" | "mix" | <name>, active_mic: name|null, mix_name,
   profiles: [{id, name, note, kind: "raw"|"builtin"|"user"|"adaptive", best_fit}], profile: id,
   outputs: [name], output, headphones: [name], speakers: [name], phones: name|null,
-  hear: bool, dirty: bool, level_db, login: bool, adaptive: bool
+  hear: bool, hear_db, dirty: bool, level_db, login: bool, adaptive: bool
 }
 ```
 
@@ -52,6 +52,7 @@ State {
 | `state` | | State |
 | `select_mic` / `select_profile` / `select_output` / `select_phones` | `{value}` | State (draft) |
 | `set_mute` / `set_hear` | `{on}` | State (applies at once) |
+| `set_hear_level` | `{db}` | State; -30..0, how loud "Hear myself" plays (written at once) |
 | `save` / `discard` | | State |
 | `start` | | State (starts micmic with the saved settings; the draft stays unsaved) |
 | `mix_set` | `{name, mics:[{name,in_mix,gain_db,delay_ms}]}` | State (draft) |
@@ -62,6 +63,7 @@ State {
 | `profile_new` | `{name, from: "current"|"flat"|id}` | State |
 | `profile_save` | `{name, layer}` layer as in `sound_get`; only that layer takes the profile | State (draft) |
 | `profile_import` | `{json}` | State |
+| `profile_delete` | `{id}` one of the user's profiles; layers using it keep their sound | State |
 | `profile_export` | | `{filename, json}` |
 | `profile_export_file` | | `{filename, json}`; also written to Downloads (shell; what the page uses) |
 | `setup_check` | | `{items:[{id, status:"ok"|"todo"|"bad"|"wait", title, note}]}` |

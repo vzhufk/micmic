@@ -673,5 +673,19 @@
  "Use this mix": "Use this mix",
  "Setup": "Setup",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Go through the first-time steps again. Your profiles and settings are kept.",
- "Restart onboarding process": "Restart onboarding process"
+ "Restart onboarding process": "Restart onboarding process",
+ "Stop": "Stop",
+ "Delete": "Delete",
+ "Delete {name}? This cannot be undone.": "Delete {name}? This cannot be undone.",
+ "Input gain": "Input gain",
+ "De-popper": "De-popper",
+ "Output level": "Output level",
+ "Voice effects": "Voice effects",
+ "Pitch": "Pitch",
+ "Voice size": "Voice size",
+ "Reverb": "Reverb",
+ "Echo": "Echo",
+ "Echo time": "Echo time",
+ "Hearing volume": "Hearing volume",
+ "Only for your ears. Callers are not affected.": "Only for your ears. Callers are not affected."
 }

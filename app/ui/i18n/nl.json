@@ -673,5 +673,19 @@
  "Use this mix": "Deze mix gebruiken",
  "Setup": "Installatie",
  "Go through the first-time steps again. Your profiles and settings are kept.": "Doorloop de eerste stappen opnieuw. Profielen en instellingen blijven bewaard.",
- "Restart onboarding process": "Installatie opnieuw starten"
+ "Restart onboarding process": "Installatie opnieuw starten",
+ "Stop": "Stoppen",
+ "Delete": "Verwijderen",
+ "Delete {name}? This cannot be undone.": "{name} verwijderen? Dit kan niet ongedaan worden gemaakt.",
+ "Input gain": "Ingangsversterking",
+ "De-popper": "Plopfilter",
+ "Output level": "Uitgangsniveau",
+ "Voice effects": "Stemeffecten",
+ "Pitch": "Toonhoogte",
+ "Voice size": "Stemgrootte",
+ "Reverb": "Galm",
+ "Echo": "Echo",
+ "Echo time": "Echotijd",
+ "Hearing volume": "Meeluistervolume",
+ "Only for your ears. Callers are not affected.": "Alleen voor je eigen oren. Bellers merken er niets van."
 }

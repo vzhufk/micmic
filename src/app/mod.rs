@@ -449,6 +449,7 @@ impl App {
             speakers: d.speakers.clone(),
             phones: self.phones(i),
             hear: i.monitor.is_some(),
+            hear_db: c.monitor_db,
             dirty: !draft::same(&i.base, &i.draft) || i.mix_name != i.prefs.mix_name,
             level_db,
             login,
@@ -573,6 +574,23 @@ impl App {
                 .save_control(&disk)
                 .map_err(|e| AppError::new("F1", e))?;
             (i.base.muted, i.draft.muted) = (on, on);
+            Ok(())
+        })
+    }
+
+    /// How loud you hear yourself; written to config.json at once, like mute.
+    pub fn set_hear_level(&self, db: f32) -> Result<State> {
+        let db = if db.is_finite() { db.clamp(-30.0, 0.0) } else { 0.0 };
+        self.edit(|app, i| {
+            let mut disk = app.store.read_control().map_err(|e| AppError::new("E2", e))?;
+            if !app.store.config_path().exists() {
+                disk = i.base.clone();
+            }
+            disk.monitor_db = db;
+            app.store
+                .save_control(&disk)
+                .map_err(|e| AppError::new("F1", e))?;
+            (i.base.monitor_db, i.draft.monitor_db) = (db, db);
             Ok(())
         })
     }

@@ -336,7 +336,9 @@ impl App {
         if let Some(e) = j.error.take() {
             return Err(e);
         }
-        if j.view.phase == "level" {
+        // While a take is recorded the meter shows the recording itself.
+        let recording = j.view.room.recording || j.view.lines.iter().any(|l| l.status == "recording");
+        if !recording {
             let heard = levels.iter().filter(|l| t.mics.iter().any(|m| m.1 == l.name));
             let (db, peak) = heard.fold((SILENT_DB, SILENT_DB), |a, l| {
                 (a.0.max(l.rms_db), a.1.max(l.peak_db))
@@ -352,7 +354,11 @@ impl App {
             j.view.level = TuneLevel {
                 db,
                 peak,
-                verdict: verdict(top_db, top_peak).into(),
+                verdict: if j.view.phase == "level" {
+                    verdict(top_db, top_peak).into()
+                } else {
+                    j.view.level.verdict.clone()
+                },
             };
         }
         Ok(j.view.clone())
@@ -374,8 +380,11 @@ impl App {
             };
             let (job, mics, stop) = (t.job.clone(), t.mics.clone(), j.stop.clone());
             std::thread::spawn(move || {
-                let got = audio.record(&mics, doctor::QUIET_SECS, &mut |at, _, _| {
-                    lock(&job).view.room.seconds_left = (doctor::QUIET_SECS - at).max(0.0);
+                let got = audio.record(&mics, doctor::QUIET_SECS, &mut |at, rms, peak| {
+                    let mut j = lock(&job);
+                    j.view.room.seconds_left = (doctor::QUIET_SECS - at).max(0.0);
+                    (j.view.level.db, j.view.level.peak) = (rms, peak);
+                    drop(j);
                     !stop.load(Ordering::Relaxed)
                 });
                 let mut j = lock(&job);
@@ -429,11 +438,12 @@ impl App {
             let (job, mics, stop, floor) = (t.job.clone(), t.mics.clone(), j.stop.clone(), j.floor_db);
             std::thread::spawn(move || {
                 let (mut pause, mut last) = (LineStop::default(), 0.0);
-                let got = audio.record(&mics, doctor::MAX_LINE_SECS, &mut |at, rms, _| {
+                let got = audio.record(&mics, doctor::MAX_LINE_SECS, &mut |at, rms, peak| {
                     let done = pause.tick(rms, floor, at - last);
                     last = at;
                     let mut j = lock(&job);
                     (j.view.lines[index].seconds, j.view.lines[index].db) = (at, rms);
+                    (j.view.level.db, j.view.level.peak) = (rms, peak);
                     !(done || stop.load(Ordering::Relaxed))
                 });
                 let mut j = lock(&job);

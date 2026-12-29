@@ -1,6 +1,6 @@
 #!/bin/sh
 # Install micmic on macOS or Linux from a GitHub release, after checking its SHA-256
-# against the release's SHA256SUMS. The audio driver is a separate step (README).
+# against the release's SHA256SUMS. The audio driver is a separate step (docs/cli.md).
 # Without administrator rights micmic goes to ~/.local/bin, for this account only.
 #
 #   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
@@ -125,13 +125,13 @@ install_macos() {
     echo "The audio driver is still missing, and installing it needs an administrator."
     echo "Install it, then restart the Mac:"
     echo "  brew install --cask blackhole-2ch"
-    echo "No administrator rights? Send IT the paragraph in the README:"
-    echo "  $REPO#asking-it-for-the-mac-audio-driver"
+    echo "No administrator rights? Send IT the paragraph in the docs:"
+    echo "  $REPO/blob/main/docs/cli.md#asking-it-for-the-mac-audio-driver"
   fi
 }
 
 install_linux() {
-  [ "$(uname -m)" = x86_64 ] || die "releases are x86_64 only; build from source (README)"
+  [ "$(uname -m)" = x86_64 ] || die "releases are x86_64 only; build from source (docs/cli.md)"
   if command -v apt-get >/dev/null 2>&1 && [ -z "${MICMIC_USER:-}" ]; then
     get -linux-x64.deb
     chmod 755 "$work"

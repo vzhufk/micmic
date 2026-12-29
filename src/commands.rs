@@ -80,7 +80,11 @@ pub fn print_status(store: &Store) -> bool {
             "overlay" => "overlay of the mics",
             _ => "fixed",
         };
-        println!("  Mic:      {} ({mode})", s.mic);
+        if s.idle {
+            println!("  Mic:      closed until an app records ({mode})");
+        } else {
+            println!("  Mic:      {} ({mode})", s.mic);
+        }
     } else {
         println!("  Waiting for devices: {}", s.waiting);
     }
@@ -97,7 +101,7 @@ pub fn print_status(store: &Store) -> bool {
         };
         println!("  Mic {}: {p}, before the mix", m.mic);
     }
-    if s.waiting.is_empty() {
+    if s.waiting.is_empty() && !s.idle {
         println!("  Levels:   in {:.0} dBFS, out {:.0} dBFS", s.in_db, s.out_db);
     }
     for l in glitch_lines(&s) {

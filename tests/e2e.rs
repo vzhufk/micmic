@@ -487,6 +487,23 @@ fn check_right_after_start_waits_for_the_first_sound() {
 }
 
 #[test]
+fn mics_open_only_while_an_app_records() {
+    let s = Sandbox::new("demand");
+    let idle = s.sim().join("idle");
+    std::fs::write(&idle, "").unwrap();
+    s.ok(&["start"]);
+    s.wait_status("idle", |v| v["idle"] == true && v["mic"] == "");
+    assert!(s.ok(&["check"]).contains("ok    Running"));
+    assert!(s.played(CABLE).is_empty());
+
+    std::fs::remove_file(&idle).unwrap();
+    s.wait_status("open", |v| v["idle"] == false && v["mic"] != "");
+
+    std::fs::write(&idle, "").unwrap();
+    s.wait_status("closed again", |v| v["idle"] == true);
+}
+
+#[test]
 fn settings_of_the_old_name_move_to_the_new_folder() {
     let s = Sandbox::new("oldname");
     let old = s.root.join("config").join("micboost");

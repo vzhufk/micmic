@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+## [Unreleased]
+
+### Changed
+- macOS 14.2 and newer: the background run opens your mics only while an app records from the virtual mic, and closes them a few seconds after. The first moment of a call may be lost.
+
 ## [3.0.0]
 
 A desktop app becomes the main way to use micmic; the terminal keeps the commands.

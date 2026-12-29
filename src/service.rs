@@ -70,6 +70,8 @@ pub struct Status {
     pub call: String,
     /// Why nothing is open (devices missing); empty while running.
     pub waiting: String,
+    /// Mics closed because no app records from the virtual mic (`demand`).
+    pub idle: bool,
     /// "auto", "fixed" or "overlay".
     pub mode: String,
     /// The mic in use now ("overlay" when overlaying), empty while waiting.
@@ -241,6 +243,8 @@ pub struct Heartbeat {
     last: Option<Instant>,
     /// `Status::call`, set by the supervisor when it opens the devices.
     pub call: String,
+    /// `Status::idle`, set by the supervisor likewise.
+    pub idle: bool,
 }
 
 impl Heartbeat {
@@ -256,6 +260,7 @@ impl Heartbeat {
             wrote: false,
             last: None,
             call: String::new(),
+            idle: false,
         }
     }
 
@@ -315,6 +320,7 @@ impl Heartbeat {
         let c = shared.control();
         let (mut mic, mut in_db, mut out_db) = (String::new(), SILENT_DB, SILENT_DB);
         if waiting.is_empty()
+            && !self.idle
             && let Ok(s) = shared.snapshot.read()
         {
             if let Some(m) = s.mics.get(s.active) {
@@ -326,6 +332,7 @@ impl Heartbeat {
         Status {
             pid: self.pid,
             call: self.call.clone(),
+            idle: self.idle,
             version: env!("CARGO_PKG_VERSION").into(),
             started: self.started,
             updated: t,

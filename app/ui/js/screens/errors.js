@@ -59,6 +59,7 @@ const BEFORE = {
   'F7:Restart micmic': () => seq(['save']),
   'F8:Try again': () => seq(['login_set', { on: true }]),
   'F8:Finish without it': () => seq(['login_set', { on: false }]),
+  'F9:Check again': () => seq(['login_set', { on: true }]),
   'F9:Finish without it': () => seq(['login_set', { on: false }]),
 };
 

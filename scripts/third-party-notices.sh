@@ -5,6 +5,8 @@
 #
 #   scripts/third-party-notices.sh           rewrite the file
 #   scripts/third-party-notices.sh --check   fail if the file is out of date
+#   scripts/third-party-notices.sh --app     write app/THIRD-PARTY-NOTICES for the
+#                                            desktop app (release CI; not committed)
 #
 # Crate versions are left out on purpose, so an ordinary dependency update does
 # not change the file.
@@ -19,13 +21,20 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/texts"
 
+package=micmic
+out=THIRD-PARTY-NOTICES
+if [ "${1:-}" = "--app" ]; then
+  package=micmic-app
+  out=app/THIRD-PARTY-NOTICES
+fi
+
 cargo fetch --locked --quiet
 for t in $TARGETS; do
-  cargo tree --locked --color never --target "$t" -e normal,no-proc-macro --prefix none \
+  cargo tree --locked --color never -p "$package" --target "$t" -e normal,no-proc-macro --prefix none \
     -f '{p}|{l}|{r}' >>"$work/tree"
 done
 # name|version|licence|repository
-sed -e 's/ (\*)$//' -e '/^micmic /d' -e '/^$/d' -e 's/^\([^ ]*\) v\([^ |]*\)[^|]*|/\1|\2|/' \
+sed -e 's/ (\*)$//' -e '/^micmic /d' -e '/^micmic-app /d' -e '/^$/d' -e 's/^\([^ ]*\) v\([^ |]*\)[^|]*|/\1|\2|/' \
   "$work/tree" | sort -u >"$work/crates"
 
 while IFS='|' read -r name version licence repo; do
@@ -38,8 +47,12 @@ while IFS='|' read -r name version licence repo; do
       objc2 | objc2-* | block2 | dispatch2) echo licences/objc2.txt >"$work/files" ;;
       dasp_sample) echo licences/dasp_sample.txt >"$work/files" ;;
       *)
-        echo "$name $version ships no licence file; add its upstream text to licences/" >&2
-        exit 1
+        # The web view stack has many such crates: the app's list names them with
+        # their licence and source.
+        if [ "$package" = micmic ]; then
+          echo "$name $version ships no licence file; add its upstream text to licences/" >&2
+          exit 1
+        fi
         ;;
     esac
   fi
@@ -92,5 +105,5 @@ if [ "${1:-}" = "--check" ]; then
     exit 1
   }
 else
-  cp "$work/out" THIRD-PARTY-NOTICES
+  cp "$work/out" "$out"
 fi

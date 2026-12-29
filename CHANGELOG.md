@@ -4,6 +4,21 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
+## [3.0.0]
+
+A desktop app becomes the main way to use micmic; the terminal keeps the commands.
+
+### Added
+- A desktop app (Tauri 2), released for macOS, Windows and Linux: guided first-time setup (and "Restart onboarding" in Settings), mics and mixed mic, sound editor, profiles, guided tuning with a pasted AI answer, tray menu, dark and light themes, eleven languages. Unsigned.
+- The app's "Hear myself" can play on speakers when you pick them, with a feedback warning.
+
+### Changed
+- `micmic` with no command prints the help. `micmic run` in a terminal shows the live level line and takes its single keys line by line.
+- `--plain` now only affects `doctor` and `run`.
+
+### Removed
+- The terminal home screen, the `micmic run` panel and the terminal first-run setup (with the mouse support and "Hear myself"). The commands and the desktop app do the same; `micmic run --out "Your headphones"` lets you hear yourself.
+
 ## [2.0.0]
 
 ### Added

@@ -1,15 +1,21 @@
 [package]
 name = "micmic"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Cross-platform CLI that picks the clearest mic, levels and cleans your voice, and feeds a virtual microphone. Tuned from the terminal, with a doctor that measures your voice."
+description = "Clear voice on every call: picks your best mic, cleans and levels your voice, and feeds a virtual microphone. Desktop app and command line."
 license = "MIT OR Apache-2.0"
-keywords = ["audio", "microphone", "dsp", "voice", "cli"]
+keywords = ["audio", "microphone", "noise-suppression", "voice", "virtual-mic"]
 categories = ["multimedia::audio", "command-line-utilities"]
 readme = "README.md"
 repository = "https://github.com/vzhufk/micmic"
-exclude = [".github/", "CLAUDE.md", "target/"]
+exclude = [".github/", "CLAUDE.md", "target/", "assets/screenshots/"]
+
+# The desktop app (`app/`, needs a web view) is built only when asked for
+# (`-p micmic-app` or `--workspace`); plain cargo commands stay the command line's.
+[workspace]
+members = ["app"]
+default-members = ["."]
 
 [dependencies]
 clap = { version = "4.6.10", features = ["derive"] }
@@ -17,7 +23,6 @@ clap = { version = "4.6.10", features = ["derive"] }
 cpal = { version = "0.18.2", features = ["custom"] }
 crossterm = { version = "0.29.0", default-features = false, features = ["events", "windows"] }
 nnnoiseless = { version = "0.5.2", default-features = false }
-ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
 ringbuf = "0.6.0"
 rustfft = "6"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -43,5 +48,5 @@ windows = { version = "0.62", features = [
 ] }
 
 [target.'cfg(unix)'.dev-dependencies]
-# The end-to-end tests drive the screens through a pseudo-terminal (already in the tree).
+# The end-to-end tests drive `run` and the doctor through a pseudo-terminal (already in the tree).
 libc = "0.2"

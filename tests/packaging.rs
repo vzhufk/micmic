@@ -99,6 +99,20 @@ fn the_paragraph_for_it_is_where_the_script_says() {
     assert!(read("README.md").contains("\n#### Asking IT for the Mac audio driver\n"));
 }
 
+/// The desktop app's files sit in the same release: the install scripts must not take
+/// one for the command line's.
+#[test]
+fn the_app_files_are_named_apart() {
+    let app = read("scripts/app-artifacts.sh");
+    assert!(app.contains(r#"name="micmic-desktop-v$version""#));
+    assert!(read("scripts/install.sh").contains(r#"grep -v "micmic-desktop-""#));
+    assert!(read("scripts/install.ps1").contains("-notmatch 'micmic-desktop-'"));
+    let version = format!("\"version\": \"{}\"", env!("CARGO_PKG_VERSION"));
+    assert!(read("app/tauri.conf.json").contains(&version));
+    let manifest = format!("version = \"{}\"", env!("CARGO_PKG_VERSION"));
+    assert!(read("app/Cargo.toml").contains(&manifest));
+}
+
 /// The checksum is checked before anything is mounted or installed.
 #[cfg(any(target_os = "macos", all(target_os = "linux", target_arch = "x86_64")))]
 #[test]

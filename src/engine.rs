@@ -552,6 +552,61 @@ pub fn record(mics: &[MicDev], secs: f32, sr: u32, mut tick: impl FnMut(f32, &[L
     })
 }
 
+/// Open `mics` and hand their new samples (mono, at `sr`) to `tick` twenty times a
+/// second, until it returns false: the app's meters and spectrum. No output.
+/// A mic that does not open stays silent; an error only when none opens.
+pub fn listen(mics: &[MicDev], sr: u32, mut tick: impl FnMut(&[Vec<f32>]) -> bool) -> Res<()> {
+    let failed = Arc::new(AtomicBool::new(false));
+    let opened = open_each(mics, |m| {
+        let open = || -> Res<_> {
+            let cfg = m.dev.default_input_config()?;
+            let (prod, c) = HeapRb::<f32>::new(sr as usize).split();
+            let st = build_input(&m.dev, &cfg, prod, sr as f64, failed.clone())?;
+            st.play()?;
+            Ok((st, c))
+        };
+        open().map_err(|e| format!("{}: {e}", m.name))
+    })?;
+    // One entry per mic, so `tick` gets the samples in the order of `mics`.
+    let mut streams = Vec::new();
+    let mut cons = Vec::new();
+    for o in opened {
+        let (st, c) = o.unzip();
+        streams.extend(st);
+        cons.push(c);
+    }
+    let mut buf = vec![0.0; sr as usize];
+    let mut new: Vec<Vec<f32>> = vec![Vec::new(); mics.len()];
+    loop {
+        std::thread::sleep(Duration::from_millis(50));
+        if failed.load(Ordering::Relaxed) {
+            return Err("a mic stopped".into());
+        }
+        for (c, d) in cons.iter_mut().zip(&mut new) {
+            let got = c.as_mut().map_or(0, |c| c.pop_slice(&mut buf));
+            d.clear();
+            d.extend_from_slice(&buf[..got]);
+        }
+        if !tick(&new) {
+            return Ok(());
+        }
+    }
+}
+
+/// `open` every mic and keep what works, in place; the last error if none does.
+fn open_each<M, T>(mics: &[M], open: impl FnMut(&M) -> Result<T, String>) -> Result<Vec<Option<T>>, String> {
+    let mut error = None;
+    let opened: Vec<Option<T>> = mics
+        .iter()
+        .map(open)
+        .map(|r| r.map_err(|e| error = Some(e)).ok())
+        .collect();
+    match error {
+        Some(e) if opened.iter().all(Option::is_none) => Err(e),
+        _ => Ok(opened),
+    }
+}
+
 /// Play `x` (mono, at `sr`) once on `dev` and return when it has finished, or as
 /// soon as `stop` says so (then true). For listening back to a take, after
 /// recording: no mic is open while it plays.
@@ -1064,6 +1119,23 @@ impl Mixer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mic_that_does_not_open_is_skipped() {
+        let open = |m: &&str| {
+            if *m == "bad" {
+                Err(format!("{m} failed"))
+            } else {
+                Ok(m.len())
+            }
+        };
+        assert_eq!(
+            open_each(&["a", "bad", "cc"], open),
+            Ok(vec![Some(1), None, Some(2)])
+        );
+        assert_eq!(open_each(&["bad"], open), Err("bad failed".to_string()));
+        assert_eq!(open_each(&[], open), Ok(vec![]));
+    }
 
     #[test]
     fn delay_line_shifts_by_the_requested_samples() {

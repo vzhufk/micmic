@@ -274,7 +274,7 @@ fn a_silent_mic_fails_the_check() {
 }
 
 #[test]
-fn run_in_a_script_prints_lines_and_refuses_screens() {
+fn run_in_a_script_prints_lines_and_the_doctor_refuses() {
     let s = Sandbox::new("script");
     assert!(s.fails(&["doctor"]).contains("run it in a terminal"));
     assert!(s.fails(&["run", "--mics", "Nothing"]).contains("no mic matches"));

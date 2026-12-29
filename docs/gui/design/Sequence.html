@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sequence</title>
+<link rel="stylesheet" href="style.css">
+<div class="st" style="min-height:1848px">
+<div class="main">
+<h1>Setup: every path</h1>
+<p class="dim">Solid = the normal path. Dashed = a failure (red blocks, yellow can be passed). ↩ = the button that recovers. Every failure screen also has “Leave setup”.</p>
+<section class="card" style="overflow:auto">
+<svg viewBox="0 0 1540 1694" width="1540" height="1694" role="img" aria-label="Setup sequence with every failure branch">
+<rect x="4" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="70" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">You</text>
+<path d="M70 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<rect x="164" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="230" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">Setup window</text>
+<path d="M230 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<rect x="324" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="390" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">System</text>
+<path d="M390 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<rect x="484" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="550" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">Audio driver</text>
+<path d="M550 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<rect x="644" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="710" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">Microphone</text>
+<path d="M710 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<rect x="804" y="12" width="132" height="34" rx="8" fill="var(--raise)" stroke="var(--line)"/>
+<text x="870" y="34" font-size="12" font-weight="600" text-anchor="middle" fill="var(--ink)">Background micmic</text>
+<path d="M870 46V1678" stroke="var(--line)" stroke-width="1.5"/>
+<text x="1010" y="34" font-size="12" font-weight="600" text-anchor="start" fill="var(--dim)">Screen shown, or how to recover</text>
+<text x="78" y="89" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">1. open micmic the first time, confirm language</text>
+<path d="M70 96H228" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M230 96l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="100" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Language</text>
+<text x="238" y="131" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">2. check OS, mics, headphones, settings</text>
+<path d="M230 138H388" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M390 138l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="142" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Welcome</text>
+<text x="238" y="178" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E1: no microphone</text>
+<path d="M390 184H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 184l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="188" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Check again · or open sound settings</text>
+<text x="238" y="208" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E2: settings file broken</text>
+<path d="M390 214H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 214l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="218" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Back up and start fresh · or open the file · or check again</text>
+<text x="238" y="238" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt E3: another micmic running</text>
+<path d="M870 244H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 244l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="248" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Stop it and continue</text>
+<text x="238" y="263" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">3. install virtual mic (Mac: BlackHole)</text>
+<path d="M230 270H548" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M550 270l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="274" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: InstallMac</text>
+<text x="238" y="310" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt E4: Mac: no Homebrew</text>
+<path d="M390 316H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 316l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="320" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Open download page · or check again</text>
+<text x="238" y="340" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E5: Mac: install failed</text>
+<path d="M550 346H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 346l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="350" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or open download page · or show the log</text>
+<text x="238" y="370" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E6: Mac: MicMic not created</text>
+<path d="M390 376H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 376l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="380" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or show details</text>
+<text x="238" y="395" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">4. install virtual mic (Windows: VB-Cable)</text>
+<path d="M230 402H548" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M550 402l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="406" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: InstallWin</text>
+<text x="238" y="442" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E7: Win: admin refused</text>
+<path d="M390 448H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 448l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="452" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or copy note for it</text>
+<text x="238" y="472" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E8: Win: still no VB-Cable</text>
+<path d="M550 478H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 478l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="482" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Install again · or restart now · or open download page</text>
+<text x="238" y="502" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt E9: Win: rename failed</text>
+<path d="M550 508H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 508l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="512" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Try again · or continue as cable output</text>
+<text x="238" y="527" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">5. make virtual mic (Linux: pactl)</text>
+<path d="M230 534H388" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M390 534l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="538" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Welcome</text>
+<text x="238" y="574" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E10: Linux: pactl missing</text>
+<path d="M390 580H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 580l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="584" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Check again · or copy command</text>
+<text x="238" y="604" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E11: Linux: sound server error</text>
+<path d="M390 610H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 610l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="614" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or show details</text>
+<text x="238" y="629" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">6. driver not listed yet → restart</text>
+<path d="M550 636H232" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M230 636l9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="640" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Restart</text>
+<text x="238" y="671" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">7. ask for microphone access</text>
+<path d="M230 678H388" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M390 678l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="682" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Permission</text>
+<text x="238" y="718" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E12: permission denied</text>
+<path d="M390 724H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 724l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="728" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Open system settings · or check again</text>
+<text x="78" y="743" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">8. talk, pick the mic that moves</text>
+<path d="M70 750H228" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M230 750l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="754" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Setup, SetupMix</text>
+<text x="238" y="790" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt E13: bars stay empty</text>
+<path d="M710 796H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 796l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="800" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Listen again · or open sound settings</text>
+<text x="238" y="820" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt E14: mic unplugged</text>
+<path d="M710 826H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 826l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="830" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Choose a mic</text>
+<text x="78" y="845" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">9. tune now or skip</text>
+<path d="M230 852H72" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M70 852l9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="856" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: TuneOffer</text>
+<text x="238" y="887" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">10. tune: level check</text>
+<path d="M230 894H708" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M710 894l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="898" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Level</text>
+<text x="238" y="934" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt T1: too quiet</text>
+<path d="M710 940H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 940l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="944" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Check level again · or open sound settings · or continue anyway</text>
+<text x="238" y="964" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt T2: too loud / clipping</text>
+<path d="M710 970H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 970l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="974" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Check level again · or open sound settings</text>
+<text x="78" y="989" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">11. tune: silent room, read lines</text>
+<path d="M70 996H708" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M710 996l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1000" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Room, Tune, Takecheck</text>
+<text x="238" y="1036" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt T3: mic stopped recording</text>
+<path d="M710 1042H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1042l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="1046" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Record the line again · or start over</text>
+<text x="276" y="1061" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">12. tune: measure and propose</text>
+<path d="M230 1060h36v12h-30" fill="none" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M232 1072l8-4v8z" fill="var(--ink)"/>
+<text x="1010" y="1072" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Measure, Extra, Findings</text>
+<text x="276" y="1108" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt T4: analysis failed</text>
+<path d="M230 1106h36v12h-30" fill="none" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M232 1118l8-4v8z" fill="var(--bad)"/>
+<text x="1010" y="1118" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Record again · or skip tuning</text>
+<text x="78" y="1133" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">13. tune: listen, ask an AI, apply</text>
+<path d="M70 1140H228" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M230 1140l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1144" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Compare, AskAI, AICommands, AIProfile, Saved</text>
+<text x="238" y="1180" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt T5: no headphones</text>
+<path d="M390 1186H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1186l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1190" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Listen again · or apply without listening</text>
+<text x="276" y="1210" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt T6: AI answer unreadable</text>
+<path d="M230 1208h36v12h-30" fill="none" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M232 1220l8-4v8z" fill="var(--warn)"/>
+<text x="1010" y="1220" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Paste again · or use micmic's proposal</text>
+<text x="78" y="1235" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">14. start at login?</text>
+<path d="M230 1242H72" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M70 1242l9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1246" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Login</text>
+<text x="238" y="1277" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">15. save, set login item, start</text>
+<path d="M230 1284H868" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M870 1284l-9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1288" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Starting</text>
+<text x="276" y="1324" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt F1: settings not saved</text>
+<path d="M230 1322h36v12h-30" fill="none" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M232 1334l8-4v8z" fill="var(--bad)"/>
+<text x="1010" y="1334" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or open the folder</text>
+<text x="238" y="1354" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F8: login item failed</text>
+<path d="M390 1360H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1360l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1364" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Try again · or finish without it</text>
+<text x="238" y="1384" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F9: login item switched off</text>
+<path d="M390 1390H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1390l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1394" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Open Login Items · or check again · or finish without it</text>
+<text x="238" y="1409" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">16. proof: running, hears you, reaches callers</text>
+<path d="M870 1416H232" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M230 1416l9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1420" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Starting</text>
+<text x="238" y="1456" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt F2: no sign of life</text>
+<path d="M870 1462H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1462l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="1466" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Try again · or run check · or show the log</text>
+<text x="238" y="1486" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F3: waiting for devices</text>
+<path d="M870 1492H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1492l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1496" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Pick another mic · or try again</text>
+<text x="238" y="1516" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F4: wrong output</text>
+<path d="M870 1522H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1522l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1526" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Use MicMic</text>
+<text x="238" y="1546" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F5: muted</text>
+<path d="M870 1552H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1552l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1556" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Unmute</text>
+<text x="238" y="1576" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">alt F6: runs, hears silence</text>
+<path d="M870 1582H232" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1582l9-4.5v9z" fill="var(--bad)"/>
+<text x="1010" y="1586" font-size="12" font-weight="400" text-anchor="start" fill="var(--bad)">↩ Open system settings · or try again · or pick another mic</text>
+<text x="238" y="1606" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">alt F7: settings not applied</text>
+<path d="M870 1612H232" stroke="var(--warn)" stroke-width="1.8" stroke-dasharray="5 4"/>
+<path d="M230 1612l9-4.5v9z" fill="var(--warn)"/>
+<text x="1010" y="1616" font-size="12" font-weight="400" text-anchor="start" fill="var(--warn)">↩ Restart micmic · or run check</text>
+<text x="78" y="1631" font-size="13" font-weight="600" text-anchor="start" fill="var(--ink)">17. done: pick MicMic in your call app</text>
+<path d="M230 1638H72" stroke="var(--ink)" stroke-width="1.8" />
+<path d="M70 1638l9-4.5v9z" fill="var(--ink)"/>
+<text x="1010" y="1642" font-size="12" font-weight="400" text-anchor="start" fill="var(--dim)">screens: Ready, Main</text>
+</svg>
+</section>
+</div>
+</div>

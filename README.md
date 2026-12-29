@@ -3,18 +3,52 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/vzhufk/micmic/releases/latest"><img src="https://img.shields.io/github/v/release/vzhufk/micmic?color=f0a83a&labelColor=12100e" alt="Latest release"></a>
   <a href="https://github.com/vzhufk/micmic/actions/workflows/ci.yml"><img src="https://github.com/vzhufk/micmic/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="#licence"><img src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue" alt="Licence: MIT OR Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-f0a83a?labelColor=12100e" alt="macOS, Windows, Linux">
+  <a href="#licence"><img src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-f0a83a?labelColor=12100e" alt="Licence: MIT OR Apache-2.0"></a>
 </p>
 
 # micmic
 
-**"Sorry, can you speak up?" No more.** micmic is a tiny terminal app that listens to all your mics, picks the clearest one, levels and cleans your voice, and hands your call app a single virtual microphone. It records you once, measures your voice and proposes the fix. Written in Rust, for macOS, Windows and Linux.
+**"Sorry, can you speak up?" No more.** micmic listens to all your mics, picks the clearest one, levels and cleans your voice, and hands your call app a single virtual microphone. It records you once, measures your voice and proposes the fix. A desktop app, with the same engine on the command line. Written in Rust, for macOS, Windows and Linux. Audio never leaves your computer.
 
 *Mic* is Romanian for "small". *Mic* is also short for microphone. micmic: a small mic tool.
 
+<p align="center">
+  <img src="assets/screenshots/home.png" alt="Home: the mic in use with its level, the voice profile and the output" width="720">
+</p>
+
+## What you get
+- **One virtual mic** for Teams, Zoom, Discord or any call app.
+- **Tune my voice**: a level check, five short lines, plain-words findings, then listen to now against proposed and apply, or undo. Or paste a prompt into your own AI chat and paste its answer back.
+- **Noise suppression, equaliser, auto-level, compressor, de-esser**, with fifteen built-in profiles and your own.
+- **Several mics**: the clearest one wins, or mix them with per-mic delay and level.
+- **Guided setup** that explains every failure and how to get past it, a tray menu, dark and light themes, eleven languages.
+
+| Edit the sound | Tune your voice |
+|---|---|
+| <img src="assets/screenshots/sound.png" alt="Equaliser with your voice against clear speech, and noise cancelling" width="420"> | <img src="assets/screenshots/tune.png" alt="Now against proposed, each to listen to" width="420"> |
+| **Record a few lines** | **Mix several mics** |
+| <img src="assets/screenshots/record.png" alt="Recording line by line with a live level" width="420"> | <img src="assets/screenshots/mix.png" alt="A mixed mic with per-mic gain and delay" width="420"> |
+| **Light theme** | |
+| <img src="assets/screenshots/home-light.png" alt="Home in the light theme" width="420"> | Screenshots show example devices. |
+
 ## Install
 Two steps: the audio driver, then micmic. Call apps hear micmic through a **virtual mic**, which the operating system needs a driver for.
+
+### Desktop app
+Do step 1 (the driver) for your system below, then take the app from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 3.0.0):
+
+| System | File | Then |
+|---|---|---|
+| macOS (Apple silicon and Intel) | `micmic-desktop-…-macos-universal.dmg` | Drag micmic to Applications |
+| Windows (x64) | `micmic-desktop-…-windows-x64-setup.exe` | Run it |
+| Linux (x86_64) | `micmic-desktop-…-linux-x64.deb` or `.AppImage` | `sudo apt install ./micmic-desktop-*.deb`, or make the AppImage executable and run it |
+
+The app is **not signed**: on Windows choose **More info > Run anyway**; on macOS open it once, then allow it in **System Settings > Privacy & Security**. It starts with a setup that checks each step. The app and the command line share their settings, so you can have both.
+
+**The command line**, below, installs with one command per system.
 
 ### Windows (x64)
 1. **Driver.** Download [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio, extract the zip, right-click `VBCABLE_Setup_x64.exe` > **Run as administrator**, click **Install Driver**, restart. VB-CABLE is donationware (www.vb-cable.com), all participations are welcome.
@@ -22,9 +56,9 @@ Two steps: the audio driver, then micmic. Call apps hear micmic through a **virt
    ```
    irm https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.ps1 | iex
    ```
-   The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices). Then open **micmic** from the Start menu (the script offers to start it for you when no restart is needed).
+   The install then runs `micmic virtual-mic` itself: it names the cable's mic **MicMic** and disables its unused 16-channel device (asks for administrator rights). See [Extra audio devices](#extra-audio-devices). The **micmic** Start menu entry opens a terminal with the commands (the script offers to open it when no restart is needed).
 
-The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 2.0.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). Both add **micmic** to the Start menu; it opens in a terminal window that stays open. The `.msi` is not signed: choose **More info > Run anyway**.
+The [script](scripts/install.ps1) installs the latest release after checking its SHA-256, and also does step 1 if you skipped it, so it can be the only command. By hand instead: the `.msi` from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 2.0.0 it carries VB-CABLE and starts its setup if it is missing, which needs administrator rights; micmic itself does not). Both add **micmic** to the Start menu; it opens in a terminal window that stays open and lists the commands. The `.msi` is not signed: choose **More info > Run anyway**.
 
 ### macOS (Apple silicon and Intel)
 The audio driver needs an administrator; micmic itself does not. No administrator rights on this Mac? [Ask IT](#asking-it-for-the-mac-audio-driver) for the driver.
@@ -44,7 +78,7 @@ The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/
 #### Asking IT for the Mac audio driver
 Send this as it is:
 
-> I would like to use micmic (https://github.com/vzhufk/micmic, MIT or Apache-2.0), a terminal tool that cleans up my microphone for calls. I need one thing from you: the BlackHole 2ch virtual audio driver by Existential Audio (https://github.com/ExistentialAudio/BlackHole, open source, GPL-3.0), installed with `brew install --cask blackhole-2ch` or the installer from https://existential.audio/blackhole/, followed by a restart. It installs to /Library/Audio/Plug-Ins/HAL, which needs administrator rights. micmic itself installs in my home folder without them. Please note that micmic's download is not signed or notarised by Apple; the install script checks it against the SHA-256 sums published with the release. micmic has no network code: audio is processed on this Mac. It will ask for microphone access for the terminal it runs in.
+> I would like to use micmic (https://github.com/vzhufk/micmic, MIT or Apache-2.0), a tool that cleans up my microphone for calls. I need one thing from you: the BlackHole 2ch virtual audio driver by Existential Audio (https://github.com/ExistentialAudio/BlackHole, open source, GPL-3.0), installed with `brew install --cask blackhole-2ch` or the installer from https://existential.audio/blackhole/, followed by a restart. It installs to /Library/Audio/Plug-Ins/HAL, which needs administrator rights. micmic itself installs in my home folder without them. Please note that micmic's download is not signed or notarised by Apple; the install script checks it against the SHA-256 sums published with the release. micmic has no network code: audio is processed on this Mac. It will ask for microphone access for itself, or for the terminal it runs in.
 
 ### Linux (x86_64)
 No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or PulseAudio).
@@ -65,8 +99,8 @@ A virtual mic has two ends: micmic plays into one, your call app records from th
 | macOS | **MicMic Virtual Device** and **BlackHole 2ch**, each as mic and speaker | nothing | macOS gives no way to hide a device from outside its driver. Pick **MicMic Virtual Device** as the mic and ignore the rest. To remove that entry, delete it in Audio MIDI Setup (micmic makes it again at its next start). One device only needs a BlackHole rebuilt under the name MicMic instead of the Homebrew one ([script](scripts/macos-virtual-mic.sh), needs Xcode) |
 | Linux | **MicMic** (mic), **MicMic-internal** (speaker) and its monitor | nothing | micmic plays into **MicMic-internal**, and every sink has a monitor. They last until the sound server restarts |
 
-### First run
-Open a new terminal and type `micmic` (on Windows you can also open **micmic** from the Start menu). The first time, a setup walks you through it: the virtual mic (with the fix if it is missing), your mic (with live levels), an optional voice tune and start at login (yes by default). The tune and login steps have a **Back** button (`b`). Then it saves, starts micmic and checks that it really runs before it says so. In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
+### First run (command line)
+Open a new terminal. `micmic check` says whether the virtual mic and your mic are there (with the fix if not), `micmic doctor` tunes your voice, and `micmic autostart on` starts micmic now and at every login (`micmic start` without the login part). In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
 
 ### From source
 Rust 1.88 or newer; on Linux also `libasound2-dev` or your distro's ALSA headers.
@@ -86,64 +120,28 @@ This builds micmic and puts it in `~/.cargo/bin`, so `micmic` works in any termi
 After `git pull`, run `cargo install --path .` again to update. `cargo uninstall micmic` removes it.
 
 ## Status
-**Early.** 2.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
+**Early.** 3.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
 
-| Platform | State |
-|---|---|
-| macOS | Used by hand with real mics |
-| Windows | Built, unit-tested and install-tested in CI; little tried by hand |
-| Linux | Built, unit-tested and install-tested in CI, not tried by hand |
+| Platform | Command line | Desktop app |
+|---|---|---|
+| macOS | Used by hand with real mics | New in 3.0.0, little tried with real mics |
+| Windows | Built, unit-tested and install-tested in CI; little tried by hand | Built and unit-tested in CI, not tried by hand |
+| Linux | Built, unit-tested and install-tested in CI, not tried by hand | Built and unit-tested in CI, not tried by hand |
 
-Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor on more voices and mics, test on real Windows and Linux machines, a signed MicMic driver, Homebrew and winget packages.
+Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the app and the doctor on more voices and mics, test on real Windows and Linux machines, signed installers and a signed MicMic driver, Homebrew and winget packages.
 
 ## Use
-Type `micmic` in a terminal. The home screen is the main way to use it:
+micmic is a set of commands. `micmic` alone prints them.
 
-```
- ((•)) micmic  your voice, clearer on every call                         v2.0.0
-
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ● Live in the background (2 h 5 min) · starts at login                       │
-│                                                                              │
-│ ╭ you ────╮     ╭ micmic ─╮     ╭ call app ─────╮                            │
-│ │ USB Mic │ ──> │ Neutral │ ──> │ BlackHole 2ch │                            │
-│ ╰─────────╯     ╰─────────╯     ╰───────────────╯                            │
-│                                                                              │
-│ Your mic  ████████████████████░░░░░░░░░░░░  good      -23 dB                 │
-│ Callers hear you. In your call app pick the microphone "BlackHole 2ch".      │
-╰──────────────────────────────────────────────────────────────────────────────╯
- Settings
- › Profile    Neutral (built-in)
-   Mic        Automatic (the clearest mic)
-   Output     Automatic (BlackHole 2ch)
-   At login   On
-   Light touch: low cut, gentle expander and compressor, no tone change. A
-   clean starting point.
-
-  Save & run s    Tune my voice t    Hear myself h    Mute m
-  Stop x    Check c    Setup w    Help ?    Quit q
-
- ↑/↓ move  ←/→ buttons  Enter choose  Esc quit  ? help
-```
-The top always says whether micmic is live, whether it starts at login (or why it will not), and what callers get right now. Below is what you are setting up. Everything works with the arrows, Enter and Esc alone, so any keyboard layout will do: ↑/↓ walk the settings and the buttons, ←/→ walk along the buttons. Each button also has a letter (`?` lists them); **Check** (`c`) runs the same check as `micmic check`, **Setup** (`w`) the first-time setup again, **Mute** (`m`) silences you for callers. Set `NO_COLOR` for no colour. A window too short for a screen (40x15 works) drops the header and blank lines; "↑/↓ more" on a box means the arrows scroll it.
-
-**Screen reader or plain terminal:** `micmic --plain` (or set `MICMIC_PLAIN=1` once in your shell or system settings, to have it every time) replaces the screen with numbered menus and ordinary lines: nothing is redrawn, levels are said in words (silent, quiet, good, too loud), and you type a number and press Enter. It covers the home screen, the first-time setup and listening on headphones; `micmic run` prints lines, as with `--quiet`. The tune step still draws its own level meter.
-
-1. **Tune once:** `t` runs the doctor (below) for what callers hear, then marks the profiles that fit your voice with `*`.
-2. **Pick** with ↑/↓ and Enter: the **profile** (one profile for what callers hear; choosing one here turns off any mic's own profile, so only one runs), the **mic** (automatic or one of them), the **output** (only virtual mics that call apps can use; if there is none it says how to install one).
-3. **Hear yourself:** `h` (**Hear myself**) is a switch: it plays your picks to your default output (headphones only, never speakers) while you stay on the home screen, and `h` again stops. `b` (**Raw mic**) flips between the raw mic and your profile, so you hear what changes; changing the profile or mic is heard at once. Callers keep getting what is saved.
-4. **Save & run:** `s` saves and makes sure micmic runs in the background with it; a running micmic picks it up within a second, and the top shows it. Unsaved changes are marked; `q` asks before dropping them.
-5. **Every day:** Enter on **At login** starts micmic in the background at every login. `x` stops it. Closing the home screen leaves it running.
-
-You can also click settings, buttons and list entries with the mouse (to select text, hold Option or Shift).
-
-The same, one command at a time:
 ```
 micmic doctor                 # guided: record once, hear the fix, apply it
 micmic start                  # run in the background with the saved setup
 micmic run                    # the same in this window, with live keys. q stops
 micmic check                  # is everything in place? one line each, with the fix
 ```
+
+**Screen reader or plain terminal:** `micmic --plain` (or `MICMIC_PLAIN=1`) prints ordinary lines: `doctor` says the level in words instead of drawing a meter, and `run` shows no live meter.
+
 `doctor` takes a few minutes, step by step. Space records, one letter chooses, Esc quits:
 1. **Level check.** A live meter while you talk. Fix the level at the mic or in your system sound settings until it says "good", then press Space.
 2. **Record, one line at a time.** First 3 s of silence for the room. Then each line is shown; press Space, read it, and it stops by itself when you pause (or press Space). Each line is checked at once: if it was too quiet, clipped or not heard, you record it again (`k` keeps it anyway, `r` redoes the line before). Five lines: normal voice, "s" sounds, "p" and "b", a louder greeting, a soft ending.
@@ -175,7 +173,7 @@ Change settings while it runs, from any terminal: `micmic set`, `micmic profile 
 
 The background run (`micmic run --background`) has no window and never plays to speakers or headphones: a saved output that is not a virtual mic gives way to the automatic one. What it would print goes to `micmic.log` in the config folder; `status.json` there says what it is doing (`micmic status` reads it). `micmic stop` works the same on every system.
 
-`micmic autostart on` starts `micmic run --background` at every login: a launchd agent on macOS (restarted after a crash, not after `micmic stop`), the `Run` key on Windows (a console window may flash at login; Windows may start it a little late), `~/.config/autostart/micmic.desktop` on Linux. GNOME, KDE, Xfce and other full desktops run that file; bare window managers (sway, i3, Hyprland) usually do not, and `micmic autostart` and `micmic check` say so: add `exec micmic run --background` to the window manager's config (Hyprland: `exec-once = micmic run --background`), with micmic's full path if it is not on the PATH there. `micmic autostart` says whether it is on and will really start (the program is still there and the system has not switched it off; `autostart on` fixes both); `micmic autostart off` removes it and leaves a running micmic alone. There is no tray icon. On macOS, if callers hear nothing, allow the microphone in System Settings > Privacy & Security. A login item written by an earlier micmic at the same path is brought up to date by `micmic start`, `micmic status` or the home screen (on macOS its running job is replaced too). To run a newly installed version: `micmic stop`, then `micmic start`.
+`micmic autostart on` starts `micmic run --background` at every login: a launchd agent on macOS (restarted after a crash, not after `micmic stop`), the `Run` key on Windows (a console window may flash at login; Windows may start it a little late), `~/.config/autostart/micmic.desktop` on Linux. GNOME, KDE, Xfce and other full desktops run that file; bare window managers (sway, i3, Hyprland) usually do not, and `micmic autostart` and `micmic check` say so: add `exec micmic run --background` to the window manager's config (Hyprland: `exec-once = micmic run --background`), with micmic's full path if it is not on the PATH there. `micmic autostart` says whether it is on and will really start (the program is still there and the system has not switched it off; `autostart on` fixes both); `micmic autostart off` removes it and leaves a running micmic alone. The commands have no tray icon (the [desktop app](#desktop-app) has one). On macOS, if callers hear nothing, allow the microphone in System Settings > Privacy & Security. A login item written by an earlier micmic at the same path is brought up to date by `micmic start` or `micmic status` (on macOS its running job is replaced too). To run a newly installed version: `micmic stop`, then `micmic start`.
 
 ### Learn from your calls (optional)
 
@@ -213,20 +211,19 @@ Play micmic into the headphones you are wearing instead of the virtual mic (head
 micmic devices                               # find your headphones' output name
 micmic run --out "Your headphones"
 ```
-That window is one panel, redrawn in place: what goes out (mic in use, profile, output), the live levels, a row of buttons (←/→ and Enter) and the last message. `l` shows every profile, the best fits from your last `doctor` first (`*`), then your own, then the rest (`>` is the one in use). Single keys, no Enter needed:
+That window shows what goes out, then a live level line (`--quiet` leaves the line out). Single keys, no Enter needed:
 
 | Key | Does |
 |---|---|
-| `n` / `p` (or ↑/↓) | next / previous profile |
-| ←/→, then Enter | walk the buttons and press one (Raw mic is highlighted first) |
+| `n` / `p` (or arrows) | next / previous profile |
 | `1`-`9` | that profile; `0` puts back what you had when micmic started |
 | Enter or Space (or `b`) | processing off and on (bypass): raw, profile A, raw, profile B |
 | `i` | next mic: automatic, then each connected mic on its own |
 | `o` | next output: the virtual mic, then each headphone or other output (speakers are skipped: they feed back). Anything but the virtual mic is for this run only |
-| `l` | show or hide the profile list |
+| `l` | list the profiles, the best fits from your last `doctor` first (`*`), then your own, then the rest (`>` is the one in use) |
 | `q`, Esc or Ctrl-C | quit |
 
-Profiles go on the layer the doctor last tuned (or the mixed mic) and are saved, as with `micmic profile use`. The panel shows `BYPASS` while bypass is on. `micmic run --quiet`, or a run without a terminal, prints plain lines instead. Bypass is also quieter,
+Profiles go on the layer the doctor last tuned (or the mixed mic) and are saved, as with `micmic profile use`. Bypass is also quieter,
  because the auto-level is off too: judge clarity and noise, not loudness. When done, start `micmic run --out auto` again so call apps get MicMic. You hear yourself with a little delay; that is the buffering, not what callers get.
 
 There are layers: each mic has its own settings (`--mic NAME` on `set`, `show`, `profile use`, `doctor`), then the mics are mixed, then the **mixed mic** settings shape what goes out. Most people only tune the mixed mic.
@@ -241,6 +238,14 @@ micmic run --out "Headphones" --muted             # listen test: never speakers
 ```
 Settings live in `~/.config/micmic/` (`%APPDATA%\micmic\` on Windows): `config.json` and `profiles/`, plus `status.json` and `micmic.log` while micmic runs in the background.
 
+## Building the desktop app
+```
+cargo install tauri-cli
+cd app
+cargo tauri build
+```
+The result is under `target/release/bundle/`. On Linux the build needs the libraries in [scripts/app-linux-deps.sh](scripts/app-linux-deps.sh).
+
 ## What it does
 - **Mic choice**: auto-pick the clearest mic (speech above its own noise floor, crossfaded, with hysteresis), fix one, or **overlay** them with per-mic delay and level.
 - **Voice chain**: high-pass, noise suppression (RNNoise or a gentle spectral filter), EQ cuts, expander, auto-level (lifts a quiet voice and turns a loud one down to a steady speech level, -20 dBFS by default; `target_db`, `max_gain_db`, `max_cut_db`), compressor, EQ boosts (six emphasis controls and eight free bands), de-esser, limiter.
@@ -249,7 +254,7 @@ Settings live in `~/.config/micmic/` (`%APPDATA%\micmic\` on Windows): `config.j
 
 ## Limits
 - Overlay mode makes up for the delay of each mic's own noise suppression, but not for the distance between mics or the devices' own buffering: set `delay_ms` by hand.
-- `cargo test` runs every command and screen against a simulated computer, never real audio devices or login items. What that leaves to check by hand is in [docs/TESTING.md](docs/TESTING.md).
+- `cargo test` runs the commands against a simulated computer, never real audio devices or login items. What that leaves to check by hand is in [docs/TESTING.md](docs/TESTING.md).
 - Built and tested by hand on macOS. Windows and Linux are built and unit-tested in CI; the Linux virtual mic and `autostart` on Windows and Linux have not been tried by hand yet.
 - The doctor compares your voice with an average speech spectrum; mic, distance and room colour it. It has been checked on test signals more than on real voices so far: trust your ears, and use `l` before `a`.
 
@@ -257,4 +262,4 @@ Settings live in `~/.config/micmic/` (`%APPDATA%\micmic\` on Windows): `config.j
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Licence
-Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Licences of the crates built into the binaries are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Licences of the crates built into the command line are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES); the desktop app carries its own list inside its bundle.

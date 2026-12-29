@@ -214,6 +214,43 @@ pub fn ensure(may_install: bool) -> Result<(), String> {
     }
 }
 
+/// Homebrew, also for an app started from the desktop (its PATH has no Homebrew).
+pub fn brew() -> Option<std::path::PathBuf> {
+    ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]
+        .iter()
+        .map(std::path::PathBuf::from)
+        .find(|p| p.is_file())
+}
+
+/// The install for the desktop app, where the button is the consent: no question on
+/// the terminal, and sudo asks for the password through `askpass`. Then makes the
+/// MicMic device.
+pub fn install_and_create(askpass: &std::path::Path) -> Result<(), String> {
+    if crate::simulated().is_some() {
+        return Ok(());
+    }
+    if matches!(step(&names()), Step::Install) {
+        let brew = brew().ok_or("Homebrew not found")?;
+        let ok = Command::new(brew)
+            .args(["install", "--cask", "blackhole-2ch"])
+            .env("SUDO_ASKPASS", askpass)
+            .stdin(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            return Err("brew could not install BlackHole".into());
+        }
+    }
+    for _ in 0..100 {
+        match step(&names()) {
+            Step::Wrap(cable) => return create(cable),
+            Step::Ready => return Ok(()),
+            Step::Install => std::thread::sleep(Duration::from_millis(100)),
+        }
+    }
+    Err("BlackHole is installed but not listed yet: restart the Mac.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

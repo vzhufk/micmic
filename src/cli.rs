@@ -8,12 +8,17 @@
 
 use crate::analyze::{self, Change};
 use crate::devices::{find, inputs, outputs};
+use crate::draft::{Pick, picks};
 use crate::dsp::Settings;
 use crate::engine::{Control, MAX_MICS, MIX, MicCfg, Res};
 use crate::keys::{self, Key};
 use crate::options;
 use crate::profile::{Profile, Setup};
+use crate::service::Live;
 use crate::store::{self, Store};
+#[cfg(test)]
+use crate::text::flatten;
+use crate::text::{lookup, settings_lines, show_value};
 use clap::Subcommand;
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
@@ -137,15 +142,6 @@ fn layer_name(c: &Control, t: u8) -> String {
     }
 }
 
-/// The value at a dotted path.
-fn lookup<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
-    path.split('.').try_fold(v, |at, seg| match at {
-        Value::Object(o) => o.get(seg),
-        Value::Array(a) => seg.parse::<usize>().ok().and_then(|i| a.get(i)),
-        _ => None,
-    })
-}
-
 /// `KEY=VALUE` pairs as changes, each value read as the kind the key already holds.
 fn changes(current: &Value, pairs: &[String]) -> Res<Vec<Change>> {
     pairs
@@ -181,129 +177,6 @@ fn changes(current: &Value, pairs: &[String]) -> Res<Vec<Change>> {
             })
         })
         .collect()
-}
-
-/// Every leaf as (path, value).
-fn flatten(v: &Value) -> Vec<(String, Value)> {
-    fn walk(p: &str, v: &Value, out: &mut Vec<(String, Value)>) {
-        let join = |k: &str| {
-            if p.is_empty() {
-                k.to_string()
-            } else {
-                format!("{p}.{k}")
-            }
-        };
-        match v {
-            Value::Object(o) => o.iter().for_each(|(k, x)| walk(&join(k), x, out)),
-            Value::Array(a) => a
-                .iter()
-                .enumerate()
-                .for_each(|(i, x)| walk(&join(&i.to_string()), x, out)),
-            _ => out.push((p.to_string(), v.clone())),
-        }
-    }
-    let mut out = Vec::new();
-    walk("", v, &mut out);
-    out
-}
-
-fn show_value(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Number(n) => {
-            let f = n.as_f64().unwrap_or_default();
-            format!("{}", (f * 100.0).round() / 100.0)
-        }
-        _ => v.to_string(),
-    }
-}
-
-/// The voice chain in signal order, and the keys of each stage (a name covers all
-/// keys under it). EQ cuts and boosts share their keys, so they are listed once.
-const STAGES: [(&str, &[&str]); 8] = [
-    ("high-pass", &["hpf_hz"]),
-    ("denoise", &["denoise.mode", "denoise.amount"]),
-    (
-        "EQ",
-        &[
-            "macros.warmth",
-            "macros.mud",
-            "macros.boxy",
-            "macros.nasal",
-            "macros.presence",
-            "macros.air",
-            "eq",
-        ],
-    ),
-    (
-        "expander",
-        &[
-            "gate_margin_db",
-            "gate_depth_db",
-            "expander_ratio",
-            "min_speech_db",
-        ],
-    ),
-    ("auto-level", &["target_db", "max_gain_db", "max_cut_db"]),
-    (
-        "compressor",
-        &[
-            "comp_thresh_db",
-            "comp_ratio",
-            "comp_knee_db",
-            "comp_attack_ms",
-            "comp_release_ms",
-        ],
-    ),
-    (
-        "de-esser",
-        &["deess.on", "deess.freq_hz", "deess.thresh_db", "deess.max_db"],
-    ),
-    ("limiter", &["ceiling_db"]),
-];
-
-/// A layer's settings as `key=value` words (each one fits `micmic set`), by stage.
-/// Unless `all`, EQ bands that are off and emphasis centres left at their default
-/// are left out.
-pub fn settings_lines(s: &Settings, all: bool) -> String {
-    const LABEL: usize = 14;
-    const WIDTH: usize = 80;
-    let v = serde_json::to_value(s).unwrap_or_default();
-    let d = serde_json::to_value(Settings::default()).unwrap_or_default();
-    let hidden = |path: &str, x: &Value| match path.split('.').collect::<Vec<_>>()[..] {
-        ["eq", i, _] => lookup(&v, &format!("eq.{i}.on")) == Some(&Value::Bool(false)),
-        ["macros", _, "freq_hz"] => lookup(&d, path) == Some(x),
-        _ => false,
-    };
-    let mut out = String::new();
-    for (stage, keys) in STAGES {
-        let mut line = format!("  {stage:<w$}", w = LABEL - 2);
-        let mut empty = true;
-        for key in keys {
-            let Some(at) = lookup(&v, key) else { continue };
-            let leaves = flatten(at).into_iter().map(|(p, x)| match p.as_str() {
-                "" => (key.to_string(), x),
-                _ => (format!("{key}.{p}"), x),
-            });
-            for (path, x) in leaves.filter(|(p, x)| all || !hidden(p, x)) {
-                let word = format!("{path}={}", show_value(&x));
-                if !empty && line.len() + 1 + word.len() > WIDTH {
-                    out.push_str(&line);
-                    out.push('\n');
-                    line = " ".repeat(LABEL);
-                } else if !empty {
-                    line.push(' ');
-                }
-                line.push_str(&word);
-                empty = false;
-            }
-        }
-        if !empty {
-            out.push_str(&line);
-            out.push('\n');
-        }
-    }
-    out
 }
 
 /// Where a layer's settings came from, and whether they still match.
@@ -648,77 +521,6 @@ fn confirm(question: &str) -> Res<bool> {
     Ok(matches!(line.trim(), "y" | "Y" | "yes"))
 }
 
-/// A profile in pick order.
-pub struct Pick {
-    pub id: String,
-    pub name: String,
-    pub description: String,
-    pub kind: &'static str,
-    /// Among the best fits on the last doctor take.
-    pub fits: bool,
-}
-
-/// Every profile, best fits on the last doctor take first (best first), then the
-/// user's own, then the other built-ins.
-pub fn picks(store: &Store, ranking: &store::Ranking) -> Vec<Pick> {
-    let best = ranking.best();
-    let mut v: Vec<Pick> = store
-        .list()
-        .into_iter()
-        .map(|e| Pick {
-            fits: best.contains(&e.id.as_str()),
-            kind: if e.builtin {
-                "built-in"
-            } else if e.has_setup {
-                "yours+dev"
-            } else {
-                "yours"
-            },
-            id: e.id,
-            name: e.name,
-            description: e.description,
-        })
-        .collect();
-    let rank = |p: &Pick| -> usize {
-        match best.iter().position(|b| *b == p.id) {
-            Some(i) => i,
-            None if p.kind != "built-in" => 10,
-            None => 20,
-        }
-    };
-    v.sort_by_key(rank);
-    v
-}
-
-/// What the `micmic run` keys change outside config.json: an output used for this
-/// run only (headphones), and a request to reopen the devices.
-/// The supervisor fills in the output open now and why nothing is (for the panel).
-#[derive(Default)]
-pub struct Live {
-    pub monitor: std::sync::Mutex<Option<String>>,
-    pub reopen: std::sync::atomic::AtomicBool,
-    /// (output open now, why none is, mic call apps pick): set by the supervisor.
-    pub device: std::sync::Mutex<(String, String, String)>,
-    /// Another micmic feeds the virtual mic, so this run sends nothing (`service::held_off`).
-    pub held: std::sync::atomic::AtomicBool,
-}
-
-impl Live {
-    pub fn monitor(&self) -> Option<String> {
-        self.monitor.lock().ok().and_then(|m| m.clone())
-    }
-
-    pub fn device(&self) -> (String, String, String) {
-        self.device.lock().map(|d| d.clone()).unwrap_or_default()
-    }
-
-    pub fn set_device(&self, output: &str, waiting: &str, call: &str) {
-        if let Ok(mut d) = self.device.lock() {
-            *d = (output.to_string(), waiting.to_string(), call.to_string());
-        }
-    }
-}
-
 /// `step` places on from `cur` in a ring of `len` (none yet: the first or last).
 pub fn ring(cur: Option<usize>, len: usize, step: isize) -> usize {
     let len = len.max(1) as isize;
@@ -896,8 +698,8 @@ impl RunKeys {
             }
             Key::Char('i') => {
                 let real = crate::real_inputs(&self.host);
-                let next = crate::home::next_mic(&c, &real);
-                match crate::home::put_mic(&mut c, next.as_deref()) {
+                let next = crate::draft::next_mic(&c, &real);
+                match crate::draft::put_mic(&mut c, next.as_deref()) {
                     Ok(()) if next.is_none() => "Mic: automatic (the clearest mic in the mix)".into(),
                     Ok(()) => format!("Mic: {}", next.unwrap_or_default()),
                     Err(e) => e,
@@ -964,12 +766,12 @@ impl RunKeys {
     }
 }
 
-/// The keys of `micmic run` line by line (`--quiet`, or no terminal for the
-/// panel): every message on its own line. q or Ctrl-C quits.
+/// The keys of `micmic run` in a terminal (with or without the
+/// meter): every message on its own line. q or Ctrl-C quits.
 pub fn live_keys(store: Store, live: std::sync::Arc<Live>) {
     // Raw mode lives on this thread; a panic or `micmic stop` elsewhere ends the
-    // process, and `home::restore` gives the terminal back then.
-    crate::home::install_hook();
+    // process, and `keys::restore` gives the terminal back then.
+    keys::install_hook();
     let Ok(raw) = keys::Raw::on() else { return };
     let Some(k) = RunKeys::new(store.clone(), live) else {
         return;

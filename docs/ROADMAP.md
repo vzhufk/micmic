@@ -1,10 +1,10 @@
 # Roadmap
 
-Goal: a cross-platform voice tuner you drive from the terminal, simple enough that nobody hates it. It covers EQ, dynamics, noise suppression, profiles and a voice doctor. It must use few resources and run on macOS, Windows and Linux.
+Goal: a cross-platform voice tuner you drive from the terminal or a small desktop app, simple enough that nobody hates it. It covers EQ, dynamics, noise suppression, profiles and a voice doctor. It must use few resources and run on macOS, Windows and Linux.
 
 Status: runs on macOS with real mics. Windows and Linux are little tried by hand. The web page (Phases 0–8 of earlier versions) was removed for simplicity.
 
-## Now: CLI only
+## Now: command line and desktop app
 - [x] `micmic show | set KEY=VALUE | setup | options | mute | unmute`; settings apply live (the running process watches config.json).
 - [x] Profiles from the CLI: `list | show | use [--mic] | save | rename | delete | import | export`; `use none` turns a layer off.
 - [x] `micmic doctor`: 3 s of room tone, five phrases, raw vs processed report, suggested `micmic set` commands, best-fitting built-ins, an AI prompt (clipboard + `doctor/prompt.txt`) and both WAVs.
@@ -14,7 +14,16 @@ Status: runs on macOS with real mics. Windows and Linux are little tried by hand
 - [x] 15 built-in profiles. The doctor ranks every profile (built-in and yours) on the take; best fits are marked `*` in `profile list` and in `micmic run`, where a number switches profile live and Enter toggles bypass.
 - [x] `micmic autostart on|off` (macOS launchd, Windows Run key, Linux XDG autostart). Windows and Linux paths not yet tried on a machine.
 - [x] Everyday background job: `micmic start | status | stop`, `run --background` (log file, never a real output, one feeder only), heartbeat `status.json`, stop without signals, login item runs `run --background` and stays stopped after `micmic stop`. Windows and Linux spawn not yet tried on a machine.
-- [x] Home screen (`micmic` in a terminal): what callers hear now from `status.json`, a draft of profile (mixed mic only, per-mic chains turned off), mic, output (cables only, install hint when none) and start at login; hear the draft on headphones before saving; tune via the doctor; save & run in the background. `micmic run` is a panel redrawn in place.
+- [x] Desktop app (`app/`, Tauri 2) in place of the terminal home screen, run panel and setup. Tried against the simulated computer only (`docs/TESTING.md`).
+- [x] 3.0.0: the app at 80% size with a themed title bar, restart of onboarding, speakers for listening; CI builds and tests the app and releases it next to the command line.
+- [ ] Release 3.0.0: merge, let CI pass on all three systems (the app has never been compiled on Windows or Linux), push the `v3.0.0` tag, try the draft's installers, publish.
+- [ ] Try the app on real hardware: mic permission, BlackHole, login item, tray clicks, close button, profile import and export, copy buttons.
+- [ ] Try the app on Windows and Linux.
+- [ ] Signed and notarised app and installers.
+- [ ] Have native speakers read the ten translations; translate the text the core still writes in English.
+- [ ] Third-party licence texts for the app's crates that publish none (they are listed by name and source).
+- [ ] Linux app: Tauri still uses the GTK3 bindings, which are no longer maintained; move when Tauri does.
+- [ ] App: "Applied. Callers hear it now." also shows after applying "Keep what I have now".
 - [ ] Try `doctor` on several real voices and mics; tune the wording, thresholds and score weights (all are rules of thumb so far).
 - [x] Male and female reference spectra below 250 Hz (picked by pitch) instead of one combined curve.
 - [ ] Calibrate the "s" measure against the de-esser's own detector.

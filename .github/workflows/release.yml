@@ -55,8 +55,46 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/*
 
+  app:
+    name: desktop app ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos, os: macos-latest, bundles: dmg, args: "--target universal-apple-darwin" }
+          - { platform: linux, os: ubuntu-22.04, bundles: "deb,appimage", args: "" }
+          - { platform: windows, os: windows-latest, bundles: nsis, args: "" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: scripts/app-linux-deps.sh
+      - name: Both Mac architectures
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Third-party notices
+        shell: bash
+        run: scripts/third-party-notices.sh --app
+      - name: Bundle
+        shell: bash
+        working-directory: app
+        run: |
+          cargo tauri build ${{ matrix.args }} --bundles ${{ matrix.bundles }} \
+            --config '{"bundle":{"resources":["THIRD-PARTY-NOTICES","../LICENSE-MIT","../LICENSE-APACHE"]}}'
+      - name: Name the files
+        shell: bash
+        run: scripts/app-artifacts.sh ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-${{ matrix.platform }}
+          path: dist/*
+
   release:
-    needs: build
+    needs: [build, app]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -74,6 +112,18 @@ jobs:
       - name: Notes
         run: |
           cat > notes.md <<EOF
+          ## Desktop app
+
+          | System | Download |
+          |---|---|
+          | macOS, Apple silicon and Intel | \`micmic-desktop-*-macos-universal.dmg\`: drag micmic to Applications |
+          | Windows | \`micmic-desktop-*-windows-x64-setup.exe\` |
+          | Linux | \`micmic-desktop-*-linux-x64.deb\` or \`.AppImage\` |
+
+          The app needs the virtual mic driver: BlackHole on macOS, VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
+
+          ## Command line
+
           | System | Download |
           |---|---|
           | Windows | \`.msi\` (adds \`micmic\` to the Start menu and PATH; sets up [VB-CABLE](https://www.vb-cable.com), donationware by VB-Audio, all participations welcome) |

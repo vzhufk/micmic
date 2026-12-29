@@ -38,6 +38,28 @@ jobs:
       - name: release build
         run: cargo build --release
 
+  app:
+    name: desktop app ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: scripts/app-linux-deps.sh
+      - name: clippy
+        run: cargo clippy -p micmic-app --all-targets -- -D warnings
+      - name: test
+        run: cargo test -p micmic-app
+
   msrv:
     name: minimum Rust
     runs-on: ubuntu-latest
@@ -125,7 +147,7 @@ jobs:
   gate:
     name: quality gate
     if: always()
-    needs: [check, msrv, deny, shell, smoke]
+    needs: [check, app, msrv, deny, shell, smoke]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed

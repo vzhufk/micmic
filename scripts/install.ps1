@@ -34,7 +34,7 @@ function Install-Micmic {
     }
 
     $line = Get-Content (Get-ReleaseFile 'SHA256SUMS') |
-        Where-Object { $_ -match '-windows-x64\.msi$' } | Select-Object -First 1
+        Where-Object { $_ -match '-windows-x64\.msi$' -and $_ -notmatch 'micmic-desktop-' } | Select-Object -First 1
     if (-not $line) { throw 'This release has no Windows installer.' }
     $sum, $name = $line -split '\s+\*?', 2
     $msi = Get-ReleaseFile $name
@@ -89,12 +89,12 @@ function Install-Micmic {
     }
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
     if ($restart) {
-        Write-Host 'Done. Restart Windows, then open micmic from the Start menu: its setup starts there.'
+        Write-Host 'Done. Restart Windows, then run: micmic doctor (tune your voice) and micmic autostart on.'
         return
     }
-    Write-Host 'Done. Open micmic from the Start menu, or type micmic in a new terminal.'
+    Write-Host 'Done. Type micmic in a new terminal (or open micmic from the Start menu) for the commands.'
     if (-not $env:MICMIC_NO_LAUNCH -and [Environment]::UserInteractive -and -not [Console]::IsInputRedirected) {
-        if ((Read-Host 'Set it up now? [Y/n]') -notmatch '^\s*n') { Start-Process $env:ComSpec $open }
+        if ((Read-Host 'Open a micmic terminal now? [Y/n]') -notmatch '^\s*n') { Start-Process $env:ComSpec $open }
     }
 }
 

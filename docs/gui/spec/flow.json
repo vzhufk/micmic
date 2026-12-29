@@ -1,0 +1,206 @@
+[
+ {
+  "who": "Y",
+  "to": "A",
+  "step": "open micmic the first time, confirm language",
+  "screens": [
+   "Language"
+  ],
+  "errors": []
+ },
+ {
+  "who": "A",
+  "to": "S",
+  "step": "check OS, mics, headphones, settings",
+  "screens": [
+   "Welcome"
+  ],
+  "errors": [
+   "E1",
+   "E2",
+   "E3"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "D",
+  "step": "install virtual mic (Mac: BlackHole)",
+  "screens": [
+   "InstallMac"
+  ],
+  "errors": [
+   "E4",
+   "E5",
+   "E6"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "D",
+  "step": "install virtual mic (Windows: VB-Cable)",
+  "screens": [
+   "InstallWin"
+  ],
+  "errors": [
+   "E7",
+   "E8",
+   "E9"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "S",
+  "step": "make virtual mic (Linux: pactl)",
+  "screens": [
+   "Welcome"
+  ],
+  "errors": [
+   "E10",
+   "E11"
+  ]
+ },
+ {
+  "who": "D",
+  "to": "A",
+  "step": "driver not listed yet → restart",
+  "screens": [
+   "Restart"
+  ],
+  "errors": []
+ },
+ {
+  "who": "A",
+  "to": "S",
+  "step": "ask for microphone access",
+  "screens": [
+   "Permission"
+  ],
+  "errors": [
+   "E12"
+  ]
+ },
+ {
+  "who": "Y",
+  "to": "A",
+  "step": "talk, pick the mic that moves",
+  "screens": [
+   "Setup",
+   "SetupMix"
+  ],
+  "errors": [
+   "E13",
+   "E14"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "Y",
+  "step": "tune now or skip",
+  "screens": [
+   "TuneOffer"
+  ],
+  "errors": []
+ },
+ {
+  "who": "A",
+  "to": "M",
+  "step": "tune: level check",
+  "screens": [
+   "Level"
+  ],
+  "errors": [
+   "T1",
+   "T2"
+  ]
+ },
+ {
+  "who": "Y",
+  "to": "M",
+  "step": "tune: silent room, read lines",
+  "screens": [
+   "Room",
+   "Tune",
+   "Takecheck"
+  ],
+  "errors": [
+   "T3"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "A",
+  "step": "tune: measure and propose",
+  "screens": [
+   "Measure",
+   "Extra",
+   "Findings"
+  ],
+  "errors": [
+   "T4"
+  ]
+ },
+ {
+  "who": "Y",
+  "to": "A",
+  "step": "tune: listen, ask an AI, apply",
+  "screens": [
+   "Compare",
+   "AskAI",
+   "AICommands",
+   "AIProfile",
+   "Saved"
+  ],
+  "errors": [
+   "T5",
+   "T6"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "Y",
+  "step": "start at login?",
+  "screens": [
+   "Login"
+  ],
+  "errors": []
+ },
+ {
+  "who": "A",
+  "to": "B",
+  "step": "save, set login item, start",
+  "screens": [
+   "Starting"
+  ],
+  "errors": [
+   "F1",
+   "F8",
+   "F9"
+  ]
+ },
+ {
+  "who": "B",
+  "to": "A",
+  "step": "proof: running, hears you, reaches callers",
+  "screens": [
+   "Starting"
+  ],
+  "errors": [
+   "F2",
+   "F3",
+   "F4",
+   "F5",
+   "F6",
+   "F7"
+  ]
+ },
+ {
+  "who": "A",
+  "to": "Y",
+  "step": "done: pick MicMic in your call app",
+  "screens": [
+   "Ready",
+   "Main"
+  ],
+  "errors": []
+ }
+]

@@ -1,0 +1,783 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-28T19:53:00Z"
+ },
+ "title": "micmic Studio GUI",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [
+  {
+   "id": "screens",
+   "name": "Screens"
+  },
+  {
+   "id": "failures",
+   "name": "Failures"
+  }
+ ],
+ "boards": {
+  "Sequence.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1640,
+   "h": 1848,
+   "title": "Setup sequence diagram",
+   "is_interactive": true
+  },
+  "Language.dc.html": {
+   "x": 0,
+   "y": 2108,
+   "w": 1120,
+   "h": 860,
+   "title": "1 · Language",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Welcome.dc.html": {
+   "x": 1200,
+   "y": 2108,
+   "w": 1120,
+   "h": 860,
+   "title": "2 · System check",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InstallMac.dc.html": {
+   "x": 2400,
+   "y": 2108,
+   "w": 1120,
+   "h": 860,
+   "title": "3 · Install (macOS)",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "InstallWin.dc.html": {
+   "x": 3600,
+   "y": 2108,
+   "w": 1120,
+   "h": 860,
+   "title": "3 · Install (Windows)",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Restart.dc.html": {
+   "x": 4800,
+   "y": 2108,
+   "w": 1120,
+   "h": 860,
+   "title": "3 · Restart needed",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Permission.dc.html": {
+   "x": 0,
+   "y": 3088,
+   "w": 1120,
+   "h": 860,
+   "title": "4 · Permission",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Setup.dc.html": {
+   "x": 1200,
+   "y": 3088,
+   "w": 1120,
+   "h": 860,
+   "title": "4 · Pick your mic",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "SetupMix.dc.html": {
+   "x": 2400,
+   "y": 3088,
+   "w": 1120,
+   "h": 1344,
+   "title": "4 · Mixed mic",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "TuneOffer.dc.html": {
+   "x": 3600,
+   "y": 3088,
+   "w": 1120,
+   "h": 860,
+   "title": "5 · Tune",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Login.dc.html": {
+   "x": 4800,
+   "y": 3088,
+   "w": 1120,
+   "h": 860,
+   "title": "6 · Start at login",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Starting.dc.html": {
+   "x": 0,
+   "y": 4552,
+   "w": 1120,
+   "h": 860,
+   "title": "Saving and starting",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Ready.dc.html": {
+   "x": 1200,
+   "y": 4552,
+   "w": 1120,
+   "h": 860,
+   "title": "Done",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "ENoMic.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1120,
+   "h": 860,
+   "title": "E1 · No microphone found",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EConfig.dc.html": {
+   "x": 1200,
+   "y": 0,
+   "w": 1120,
+   "h": 860,
+   "title": "E2 · Your settings file can't be read",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ERunning.dc.html": {
+   "x": 2400,
+   "y": 0,
+   "w": 1120,
+   "h": 860,
+   "title": "E3 · micmic is already running",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ENoBrew.dc.html": {
+   "x": 3600,
+   "y": 0,
+   "w": 1120,
+   "h": 860,
+   "title": "E4 · Homebrew isn't installed",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EBrewFail.dc.html": {
+   "x": 4800,
+   "y": 0,
+   "w": 1120,
+   "h": 860,
+   "title": "E5 · BlackHole wasn't installed",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ECreate.dc.html": {
+   "x": 0,
+   "y": 980,
+   "w": 1120,
+   "h": 860,
+   "title": "E6 · Couldn't create the MicMic mic",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EAdmin.dc.html": {
+   "x": 1200,
+   "y": 980,
+   "w": 1120,
+   "h": 860,
+   "title": "E7 · Administrator rights weren't given",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ENoCable.dc.html": {
+   "x": 2400,
+   "y": 980,
+   "w": 1120,
+   "h": 860,
+   "title": "E8 · VB-Cable still isn't there",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ERename.dc.html": {
+   "x": 3600,
+   "y": 980,
+   "w": 1120,
+   "h": 860,
+   "title": "E9 · VB-Cable works, but is not named MicMic",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EPactl.dc.html": {
+   "x": 4800,
+   "y": 980,
+   "w": 1120,
+   "h": 860,
+   "title": "E10 · One system tool is missing",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EPactlFail.dc.html": {
+   "x": 0,
+   "y": 1960,
+   "w": 1120,
+   "h": 860,
+   "title": "E11 · Couldn't create the MicMic mic",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EDenied.dc.html": {
+   "x": 0,
+   "y": 3080,
+   "w": 1120,
+   "h": 860,
+   "title": "E12 · micmic may not use the microphone",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ESilent.dc.html": {
+   "x": 1200,
+   "y": 3080,
+   "w": 1120,
+   "h": 860,
+   "title": "E13 · No sound from this mic",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EGone.dc.html": {
+   "x": 2400,
+   "y": 3080,
+   "w": 1120,
+   "h": 860,
+   "title": "E14 · That mic was unplugged",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EQuiet.dc.html": {
+   "x": 0,
+   "y": 4200,
+   "w": 1120,
+   "h": 860,
+   "title": "T1 · Your voice is too quiet",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ELoud.dc.html": {
+   "x": 1200,
+   "y": 4200,
+   "w": 1120,
+   "h": 860,
+   "title": "T2 · Too loud: the sound clips",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ERecStop.dc.html": {
+   "x": 2400,
+   "y": 4200,
+   "w": 1120,
+   "h": 860,
+   "title": "T3 · Recording stopped",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EAnalyse.dc.html": {
+   "x": 3600,
+   "y": 4200,
+   "w": 1120,
+   "h": 860,
+   "title": "T4 · Couldn't work out a proposal",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ENoPhones.dc.html": {
+   "x": 4800,
+   "y": 4200,
+   "w": 1120,
+   "h": 860,
+   "title": "T5 · No headphones to listen with",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EAIRead.dc.html": {
+   "x": 0,
+   "y": 5180,
+   "w": 1120,
+   "h": 860,
+   "title": "T6 · No settings found in that answer",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ESave.dc.html": {
+   "x": 0,
+   "y": 6300,
+   "w": 1120,
+   "h": 860,
+   "title": "F1 · Couldn't save your settings",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ENoStart.dc.html": {
+   "x": 1200,
+   "y": 6300,
+   "w": 1120,
+   "h": 860,
+   "title": "F2 · micmic didn't start",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EWaiting.dc.html": {
+   "x": 2400,
+   "y": 6300,
+   "w": 1120,
+   "h": 860,
+   "title": "F3 · micmic is waiting for a device",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EOutput.dc.html": {
+   "x": 3600,
+   "y": 6300,
+   "w": 1120,
+   "h": 860,
+   "title": "F4 · Callers don't get the sound",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EMuted.dc.html": {
+   "x": 4800,
+   "y": 6300,
+   "w": 1120,
+   "h": 860,
+   "title": "F5 · micmic is muted",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EHearsNothing.dc.html": {
+   "x": 0,
+   "y": 7280,
+   "w": 1120,
+   "h": 860,
+   "title": "F6 · micmic runs but hears only silence",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "EStale.dc.html": {
+   "x": 1200,
+   "y": 7280,
+   "w": 1120,
+   "h": 860,
+   "title": "F7 · micmic still uses the old settings",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ELoginFail.dc.html": {
+   "x": 2400,
+   "y": 7280,
+   "w": 1120,
+   "h": 860,
+   "title": "F8 · Running, but it won't start at login",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "ELoginOff.dc.html": {
+   "x": 3600,
+   "y": 7280,
+   "w": 1120,
+   "h": 860,
+   "title": "F9 · Start at login is switched off by the system",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "NotFinished.dc.html": {
+   "x": 4800,
+   "y": 7280,
+   "w": 1120,
+   "h": 860,
+   "title": "Left setup",
+   "is_interactive": true,
+   "expand": "fill",
+   "page": "failures"
+  },
+  "Main.dc.html": {
+   "x": 0,
+   "y": 5672,
+   "w": 1120,
+   "h": 860,
+   "title": "Home",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Mix.dc.html": {
+   "x": 0,
+   "y": 6792,
+   "w": 1120,
+   "h": 1344,
+   "title": "Mixed mic",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Problem.dc.html": {
+   "x": 1200,
+   "y": 6792,
+   "w": 1120,
+   "h": 860,
+   "title": "Home · no microphone",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Sound.dc.html": {
+   "x": 0,
+   "y": 8396,
+   "w": 1120,
+   "h": 1087,
+   "title": "Edit profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "NewProfile.dc.html": {
+   "x": 1200,
+   "y": 8396,
+   "w": 1120,
+   "h": 860,
+   "title": "New profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Level.dc.html": {
+   "x": 0,
+   "y": 9743,
+   "w": 1120,
+   "h": 860,
+   "title": "1 · Level check",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Room.dc.html": {
+   "x": 1200,
+   "y": 9743,
+   "w": 1120,
+   "h": 860,
+   "title": "2 · Silent room",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Tune.dc.html": {
+   "x": 2400,
+   "y": 9743,
+   "w": 1120,
+   "h": 916,
+   "title": "3 · Read lines",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Takecheck.dc.html": {
+   "x": 3600,
+   "y": 9743,
+   "w": 1120,
+   "h": 860,
+   "title": "4 · Bad take",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Measure.dc.html": {
+   "x": 4800,
+   "y": 9743,
+   "w": 1120,
+   "h": 860,
+   "title": "5 · Measuring",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Extra.dc.html": {
+   "x": 0,
+   "y": 10779,
+   "w": 1120,
+   "h": 860,
+   "title": "6 · Extra sounds",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Findings.dc.html": {
+   "x": 1200,
+   "y": 10779,
+   "w": 1120,
+   "h": 860,
+   "title": "7 · What I hear",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Compare.dc.html": {
+   "x": 2400,
+   "y": 10779,
+   "w": 1120,
+   "h": 1196,
+   "title": "8 · Proposal",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AskAI.dc.html": {
+   "x": 3600,
+   "y": 10779,
+   "w": 1120,
+   "h": 876,
+   "title": "Ask an AI",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AICommands.dc.html": {
+   "x": 4800,
+   "y": 10779,
+   "w": 1120,
+   "h": 1002,
+   "title": "AI answer: commands",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "AIProfile.dc.html": {
+   "x": 0,
+   "y": 12095,
+   "w": 1120,
+   "h": 983,
+   "title": "AI answer: profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Saved.dc.html": {
+   "x": 1200,
+   "y": 12095,
+   "w": 1120,
+   "h": 860,
+   "title": "9 · Saved profile",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Settings.dc.html": {
+   "x": 0,
+   "y": 13338,
+   "w": 1120,
+   "h": 992,
+   "title": "Settings",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Check.dc.html": {
+   "x": 1200,
+   "y": 13338,
+   "w": 1120,
+   "h": 860,
+   "title": "Check my setup",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "Tray.dc.html": {
+   "x": 0,
+   "y": 14590,
+   "w": 360,
+   "h": 551,
+   "title": "Tray popover",
+   "is_interactive": true
+  },
+  "Style.dc.html": {
+   "x": 440,
+   "y": 14590,
+   "w": 1080,
+   "h": 1410,
+   "title": "Colour and type",
+   "is_interactive": true
+  }
+ },
+ "order": [
+  "Sequence.dc.html",
+  "Language.dc.html",
+  "Welcome.dc.html",
+  "InstallMac.dc.html",
+  "InstallWin.dc.html",
+  "Restart.dc.html",
+  "Permission.dc.html",
+  "Setup.dc.html",
+  "SetupMix.dc.html",
+  "TuneOffer.dc.html",
+  "Login.dc.html",
+  "Starting.dc.html",
+  "Ready.dc.html",
+  "ENoMic.dc.html",
+  "EConfig.dc.html",
+  "ERunning.dc.html",
+  "ENoBrew.dc.html",
+  "EBrewFail.dc.html",
+  "ECreate.dc.html",
+  "EAdmin.dc.html",
+  "ENoCable.dc.html",
+  "ERename.dc.html",
+  "EPactl.dc.html",
+  "EPactlFail.dc.html",
+  "EDenied.dc.html",
+  "ESilent.dc.html",
+  "EGone.dc.html",
+  "EQuiet.dc.html",
+  "ELoud.dc.html",
+  "ERecStop.dc.html",
+  "EAnalyse.dc.html",
+  "ENoPhones.dc.html",
+  "EAIRead.dc.html",
+  "ESave.dc.html",
+  "ENoStart.dc.html",
+  "EWaiting.dc.html",
+  "EOutput.dc.html",
+  "EMuted.dc.html",
+  "EHearsNothing.dc.html",
+  "EStale.dc.html",
+  "ELoginFail.dc.html",
+  "ELoginOff.dc.html",
+  "NotFinished.dc.html",
+  "Main.dc.html",
+  "Mix.dc.html",
+  "Problem.dc.html",
+  "Sound.dc.html",
+  "NewProfile.dc.html",
+  "Level.dc.html",
+  "Room.dc.html",
+  "Tune.dc.html",
+  "Takecheck.dc.html",
+  "Measure.dc.html",
+  "Extra.dc.html",
+  "Findings.dc.html",
+  "Compare.dc.html",
+  "AskAI.dc.html",
+  "AICommands.dc.html",
+  "AIProfile.dc.html",
+  "Saved.dc.html",
+  "Settings.dc.html",
+  "Check.dc.html",
+  "Tray.dc.html",
+  "Style.dc.html"
+ ],
+ "notes": {
+  "diagram": {
+   "x": 0,
+   "y": -140,
+   "text": "Setup: sequence of every path",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "first": {
+   "x": 0,
+   "y": 1968,
+   "text": "First run: onboarding",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "err-computer": {
+   "x": 0,
+   "y": -140,
+   "text": "Setup failures: computer and virtual mic (E1–E11)",
+   "kind": "title1",
+   "maxW": 5600,
+   "page": "failures"
+  },
+  "err-mic": {
+   "x": 0,
+   "y": 2940,
+   "text": "Setup failures: your mic (E12–E14)",
+   "kind": "title1",
+   "maxW": 5600,
+   "page": "failures"
+  },
+  "err-tune": {
+   "x": 0,
+   "y": 4060,
+   "text": "Setup failures: tuning (T1–T6)",
+   "kind": "title1",
+   "maxW": 5600,
+   "page": "failures"
+  },
+  "err-finish": {
+   "x": 0,
+   "y": 6160,
+   "text": "Setup failures: save and start (F1–F9)",
+   "kind": "title1",
+   "maxW": 5600,
+   "page": "failures"
+  },
+  "home": {
+   "x": 0,
+   "y": 5532,
+   "text": "Home",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "mic": {
+   "x": 0,
+   "y": 6652,
+   "text": "From Input mic",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "profile": {
+   "x": 0,
+   "y": 8256,
+   "text": "From Profile",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "wizard": {
+   "x": 0,
+   "y": 9603,
+   "text": "Build personalized profile",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "settings": {
+   "x": 0,
+   "y": 13198,
+   "text": "From Settings",
+   "kind": "title1",
+   "maxW": 5600
+  },
+  "outside": {
+   "x": 0,
+   "y": 14450,
+   "text": "Outside the window",
+   "kind": "title1",
+   "maxW": 5600
+  }
+ },
+ "designSystems": []
+}

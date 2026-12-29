@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Compare</title>
+<link rel="stylesheet" href="style.css">
+<div class="st" style="min-height:1196px">
+<main class="main">
+<div style="max-width:1040px;margin:0 auto;width:100%">
+<div style="display:flex;flex-direction:column;gap:16px">
+<header class="row">
+<div class="grow">
+<div class="brand">
+<span class="amb">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3">
+</path>
+</svg>
+</span>micmic</div>
+</div>
+<span class="pill good">
+<span class="dot">
+</span>On air</span>
+<a class="btn" href="Settings.html">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2">
+</path>
+</svg>Settings</a>
+</header>
+<div class="row">
+<a class="btn" href="Main.html">← Home</a>
+<h1 class="grow">Tune my voice</h1>
+</div>
+<ol class="way">
+<li class="done">
+<b>✓</b>
+<span>Level</span>
+</li>
+<li class="done">
+<b>✓</b>
+<span>Record</span>
+</li>
+<li class="done">
+<b>✓</b>
+<span>What I hear</span>
+</li>
+<li class="now" aria-current='step'>
+<b>4</b>
+<span>Proposal</span>
+</li>
+</ol>
+<section class="card">
+<div class="row">
+<h2 class="grow">Same excerpt, same loudness</h2>
+<span class="mono dim">┄ now</span>
+<span class="mono amb">━ proposed</span>
+</div>
+<svg viewBox="0 0 800 190" preserveAspectRatio="none" role="img" aria-label="Tone curve: now dashed, proposed solid" style="width:100%;height:130px">
+<path d="M0 47H800M0 95H800M0 142H800" stroke="var(--line)" fill="none">
+</path>
+<path d="M0 150C80 30 160 40 240 105S440 115 560 85 720 135 800 138" fill="none" stroke="var(--dim)" stroke-width="2" stroke-dasharray="6 6">
+</path>
+<path d="M0 170C80 115 160 90 260 98S480 96 580 62 720 84 800 104" fill="none" stroke="var(--acc)" stroke-width="3">
+</path>
+</svg>
+<p class="dim">Pick one to apply. Play each to compare.</p>
+<div role="radiogroup" aria-label="What to apply">
+<div class="line" style="min-height:64px">
+<label class="row grow" style="gap:12px;cursor:pointer">
+<input type="radio" name="pick">
+<span>
+<b>Keep what I have now</b>
+<br>
+<span class="dim">Your current settings, nothing changes</span>
+</span>
+</label>
+<button class="btn" aria-label="Play Keep what I have now">▶ Play</button>
+</div>
+<div class="line" style="min-height:64px">
+<label class="row grow" style="gap:12px;cursor:pointer">
+<input type="radio" name="pick">
+<span>
+<b>Proposed · gentle</b>
+<br>
+<span class="dim">About half of the changes</span>
+</span>
+</label>
+<button class="btn" aria-label="Play Proposed · gentle">▶ Play</button>
+</div>
+<div class="line" style="min-height:64px">
+<label class="row grow" style="gap:12px;cursor:pointer">
+<input type="radio" name="pick" checked>
+<span>
+<b>Proposed · normal</b>
+<br>
+<span class="dim">Recommended: all four changes below</span>
+</span>
+</label>
+<button class="btn" aria-label="Play Proposed · normal">▶ Play</button>
+</div>
+<div class="line" style="min-height:64px">
+<label class="row grow" style="gap:12px;cursor:pointer">
+<input type="radio" name="pick">
+<span>
+<b>Proposed · strong</b>
+<br>
+<span class="dim">The same changes, pushed further</span>
+</span>
+</label>
+<button class="btn" aria-label="Play Proposed · strong">▶ Play</button>
+</div>
+</div>
+</section>
+<section class="card" style="gap:0">
+<div class="row" style="padding-bottom:12px">
+<h2 class="grow">Start from “Warm broadcast”, then fix in chain order</h2>
+<span class="mono">score 6.8 → <b class="good">2.1</b> · lower is better</span>
+</div>
+<div class="line">
+<span class="mono amb" style="width:16px">1</span>
+<span class="grow">Notch out the 50 Hz hum</span>
+<span class="mono dim">hum gone</span>
+</div>
+<div class="line">
+<span class="mono amb" style="width:16px">2</span>
+<span class="grow">Cut 2.5 dB at 250 Hz</span>
+<span class="mono dim">less thick</span>
+</div>
+<div class="line">
+<span class="mono amb" style="width:16px">3</span>
+<span class="grow">Lift 3 dB at 3.5 kHz</span>
+<span class="mono dim">clearer consonants</span>
+</div>
+<div class="line">
+<span class="mono amb" style="width:16px">4</span>
+<span class="grow">Noise removal a step stronger</span>
+<span class="mono dim">room −8 dB</span>
+</div>
+</section>
+<section class="card" style="border:1.5px dashed var(--acc)">
+<div class="row">
+<span class="amb">
+<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 3v4M17 5h4">
+</path>
+</svg>
+</span>
+<div class="grow">
+<div class="big">Want a second opinion?</div>
+<span class="dim">Ask your own AI assistant, then paste its answer back.</span>
+</div>
+<a class="btn sel" href="AskAI.html">Ask an AI →</a>
+</div>
+</section>
+<div class="row foot">
+<a class="btn" href="Findings.html">← Back</a>
+<span class="grow">
+</span>
+<button class="btn">Details</button>
+<a class="btn go" href="Saved.html">Apply</a>
+</div>
+</div>
+</div>
+</main>
+</div>

@@ -32,7 +32,7 @@ export function fail(e) {
   // Without any state (say, a broken settings file) there is still a screen to draw.
   app.state ??= {
     os: '', language: 'en', languages: [{ code: 'en', name: 'English' }], setup: { done: false, step: 'language' },
-    air: 'off', mics: [], profiles: [], outputs: [], headphones: [],
+    air: 'off', mics: [], profiles: [], outputs: [], headphones: [], speakers: [],
   };
   if (known) {
     app.errorDetail = e.detail || '';

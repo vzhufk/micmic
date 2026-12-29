@@ -73,7 +73,6 @@
  "Exported {file}": "Експортовано {file}",
  "Profile imported.": "Профіль імпортовано.",
  "Listening": "Прослуховування",
- "Headphones for listening": "Навушники для прослуховування",
  "Used by Hear myself": "Для «Чути себе»",
  "System default": "Як у системі",
  "Profiles": "Профілі",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "повітря (дихання, блиск) {a} -> {b} dB",
  "your settings": "ваші налаштування",
  "Gain": "Підсилення",
- "Delay": "Затримка"
+ "Delay": "Затримка",
+ "Speakers can feed back into your mic.": "Динаміки можуть спричинити зворотний зв’язок із мікрофоном.",
+ "Listening device": "Пристрій прослуховування",
+ "Use {mic}": "Вибрати {mic}",
+ "Use this mix": "Вибрати цей мікс"
 }

@@ -73,7 +73,6 @@
  "Exported {file}": "Exportováno {file}",
  "Profile imported.": "Profil importován.",
  "Listening": "Poslech",
- "Headphones for listening": "Sluchátka pro poslech",
  "Used by Hear myself": "Používá „Slyšet se“",
  "System default": "Výchozí systémová",
  "Profiles": "Profily",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "vzduch (dech, jas) {a} -> {b} dB",
  "your settings": "vaše nastavení",
  "Gain": "Zesílení",
- "Delay": "Zpoždění"
+ "Delay": "Zpoždění",
+ "Speakers can feed back into your mic.": "Reproduktory mohou způsobit zpětnou vazbu do mikrofonu.",
+ "Listening device": "Zařízení pro poslech",
+ "Use {mic}": "Použít {mic}",
+ "Use this mix": "Použít tento mix"
 }

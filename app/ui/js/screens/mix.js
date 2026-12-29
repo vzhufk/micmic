@@ -3,7 +3,7 @@
 import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { app, call, go, isSetup, seq, step } from '../app.js';
-import { btn, card, foot, grow, header, hearSwitch, icon, meter, page, setupWay, slider, sw } from '../ui.js';
+import { btn, card, foot, grow, header, hearSwitch, icon, meter, page, slider, sw } from '../ui.js';
 
 const pick = (m) => ({ name: m.name, in_mix: m.in_mix, gain_db: m.gain_db, delay_ms: m.delay_ms });
 
@@ -62,7 +62,6 @@ function view() {
   };
   return page(
     header(),
-    isSetup() && setupWay(3),
     h('div', { class: 'row' },
       !isSetup() && btn(`← ${t('Home')}`, cancel),
       h('h1', { class: 'grow', tabindex: '-1' },
@@ -81,7 +80,8 @@ function view() {
     h('div', { class: 'divide' }, h('h2', null, t('Mics going in · {n} of {all} on', { n: on, all: d.mics.length }))),
     d.mics.map((m) => micCard(m, st.mics.find((x) => x.name === m.name))),
     h('span', { class: 'dim' }, t('Every connected mic gets a row here, up to 8.')),
-    foot(btn(t('Cancel'), cancel), grow(), btn(t('Save and use'), use, 'go', { disabled: on === 0 })));
+    foot(btn(isSetup() ? `← ${t('Back')}` : t('Cancel'), cancel), grow(),
+      btn(isSetup() ? `${t('Use this mix')} →` : t('Save and use'), use, 'go', { disabled: on === 0 })));
 }
 
 export const Mix = { view };

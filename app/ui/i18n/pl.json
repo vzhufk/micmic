@@ -73,7 +73,6 @@
  "Exported {file}": "Wyeksportowano {file}",
  "Profile imported.": "Zaimportowano profil.",
  "Listening": "Odsłuch",
- "Headphones for listening": "Słuchawki do odsłuchu",
  "Used by Hear myself": "Używane przez „Słyszę siebie”",
  "System default": "Domyślne systemu",
  "Profiles": "Profile",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "powietrze (oddech, blask) {a} -> {b} dB",
  "your settings": "twoje ustawienia",
  "Gain": "Wzmocnienie",
- "Delay": "Opóźnienie"
+ "Delay": "Opóźnienie",
+ "Speakers can feed back into your mic.": "Głośniki mogą powodować sprzężenie z mikrofonem.",
+ "Listening device": "Urządzenie odsłuchowe",
+ "Use {mic}": "Użyj {mic}",
+ "Use this mix": "Użyj tego miksu"
 }

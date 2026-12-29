@@ -73,7 +73,6 @@
  "Exported {file}": "{file} exportado",
  "Profile imported.": "Perfil importado.",
  "Listening": "Audição",
- "Headphones for listening": "Auscultadores para ouvir",
  "Used by Hear myself": "Usados por «Ouvir-me»",
  "System default": "Predefinição do sistema",
  "Profiles": "Perfis",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "ar (respiração, brilho) {a} -> {b} dB",
  "your settings": "as suas definições",
  "Gain": "Ganho",
- "Delay": "Atraso"
+ "Delay": "Atraso",
+ "Speakers can feed back into your mic.": "As colunas podem causar realimentação no microfone.",
+ "Listening device": "Dispositivo de escuta",
+ "Use {mic}": "Usar {mic}",
+ "Use this mix": "Usar esta mistura"
 }

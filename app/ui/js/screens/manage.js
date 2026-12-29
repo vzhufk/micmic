@@ -3,7 +3,7 @@ import { h } from '../dom.js';
 import { t } from '../i18n.js';
 import { tc } from '../core.js';
 import { app, call, go, isSetup } from '../app.js';
-import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow } from '../ui.js';
+import { btn, card, dim, dropdown, flag, foot, grow, header, link, mark, page, row, sw, titleRow, speakerWarning } from '../ui.js';
 import { profileName } from './home.js';
 
 function newProfileView() {
@@ -57,9 +57,9 @@ function settingsView() {
   const line = (title, note, ...tail) => row(title, note, null, ...tail);
   const section = (title, ...lines) => card({ style: 'gap:0' }, h('h2', { style: 'padding-bottom:12px' }, title), lines);
   return page(header(), titleRow(t('Settings')),
-    section(t('Listening'), line(t('Headphones for listening'), t('Used by Hear myself'),
+    section(t('Listening'), line(t('Listening device'), speakerWarning() || t('Used by Hear myself'),
       dropdown(h('span', { class: 'grow' }, st.phones || t('System default')), [
-        ...st.headphones.map((p) => ({ label: p, sel: p === st.phones, pick: () => call('select_phones', { value: p }) })),
+        ...[...st.headphones, ...st.speakers].map((p) => ({ label: p, sel: p === st.phones, pick: () => call('select_phones', { value: p }) })),
       ], { style: 'flex:0 1 260px' }))),
     section(t('Profiles'),
       line(t('Import a profile'), t('Add one from a file'),

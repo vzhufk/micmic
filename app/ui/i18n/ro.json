@@ -73,7 +73,6 @@
  "Exported {file}": "S-a exportat {file}",
  "Profile imported.": "Profil importat.",
  "Listening": "Ascultare",
- "Headphones for listening": "Căști pentru ascultare",
  "Used by Hear myself": "Folosite de „Mă aud”",
  "System default": "Implicit din sistem",
  "Profiles": "Profiluri",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "aer (respirație, strălucire) {a} -> {b} dB",
  "your settings": "setările tale",
  "Gain": "Câștig",
- "Delay": "Întârziere"
+ "Delay": "Întârziere",
+ "Speakers can feed back into your mic.": "Difuzoarele pot produce microfonie în microfon.",
+ "Listening device": "Dispozitiv de ascultare",
+ "Use {mic}": "Folosește {mic}",
+ "Use this mix": "Folosește acest mix"
 }

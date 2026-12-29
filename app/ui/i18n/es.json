@@ -73,7 +73,6 @@
  "Exported {file}": "Se exportó {file}",
  "Profile imported.": "Perfil importado.",
  "Listening": "Escucha",
- "Headphones for listening": "Auriculares para escuchar",
  "Used by Hear myself": "Los usa «Oírme»",
  "System default": "El del sistema",
  "Profiles": "Perfiles",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "aire (aliento, brillo) {a} -> {b} dB",
  "your settings": "tus ajustes",
  "Gain": "Ganancia",
- "Delay": "Retardo"
+ "Delay": "Retardo",
+ "Speakers can feed back into your mic.": "Los altavoces pueden acoplarse con el micrófono.",
+ "Listening device": "Dispositivo de escucha",
+ "Use {mic}": "Usar {mic}",
+ "Use this mix": "Usar esta mezcla"
 }

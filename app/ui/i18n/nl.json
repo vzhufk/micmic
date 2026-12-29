@@ -73,7 +73,6 @@
  "Exported {file}": "{file} geëxporteerd",
  "Profile imported.": "Profiel geïmporteerd.",
  "Listening": "Meeluisteren",
- "Headphones for listening": "Koptelefoon om te luisteren",
  "Used by Hear myself": "Gebruikt door ‘Mezelf horen’",
  "System default": "Systeemstandaard",
  "Profiles": "Profielen",
@@ -667,5 +666,9 @@
  "air (breath, sparkle) {a} -> {b} dB": "lucht (adem, glans) {a} -> {b} dB",
  "your settings": "je instellingen",
  "Gain": "Versterking",
- "Delay": "Vertraging"
+ "Delay": "Vertraging",
+ "Speakers can feed back into your mic.": "Luidsprekers kunnen rondzingen via je microfoon.",
+ "Listening device": "Luisterapparaat",
+ "Use {mic}": "{mic} gebruiken",
+ "Use this mix": "Deze mix gebruiken"
 }

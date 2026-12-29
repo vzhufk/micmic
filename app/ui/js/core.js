@@ -49,8 +49,8 @@ export function tc(text) {
 }
 
 const TITLES = {
-  os: 'System', mic: 'Microphone', headphones: 'Headphones', config: 'Settings', running: 'Other micmic',
-  driver: 'Virtual mic', permission: 'Microphone access',
+  os: 'Operating system', mic: 'Microphones', headphones: 'Headphones', config: 'Settings', running: 'Other micmic',
+  driver: 'Virtual mic', permission: 'Microphone permission',
 };
 const SYSTEMS = { macos: 'macOS, supported', windows: 'Windows, supported', linux: 'Linux, supported' };
 
@@ -58,5 +58,10 @@ const SYSTEMS = { macos: 'macOS, supported', windows: 'Windows, supported', linu
 export function setupText(i) {
   // A device name and a file error stay as they are.
   const raw = (i.id === 'headphones' && i.status === 'ok') || (i.id === 'config' && i.status === 'bad');
-  return [t(TITLES[i.id] || i.title), i.id === 'os' && SYSTEMS[i.note] ? t(SYSTEMS[i.note]) : raw ? i.note : tc(i.note)];
+  // The core's note for a missing driver is a shell command; a window says it in words.
+  const driver = i.id === 'driver' && (i.status === 'ok'
+    ? i.note === 'Installed' && 'MicMic is ready'
+    : 'Not installed yet. Call apps need it to hear you through micmic.');
+  const note = driver ? t(driver) : i.id === 'os' && SYSTEMS[i.note] ? t(SYSTEMS[i.note]) : raw ? i.note : tc(i.note);
+  return [t(TITLES[i.id] || i.title), note];
 }

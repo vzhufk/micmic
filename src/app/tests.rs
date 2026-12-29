@@ -120,6 +120,19 @@ fn hear_follows_the_draft_and_needs_headphones() {
 }
 
 #[test]
+fn speakers_are_heard_only_when_picked() {
+    let r = rig("speakers");
+    *r.audio.speakers.lock().unwrap() = vec!["Speakers".into()];
+    std::thread::sleep(CACHE);
+    assert_eq!(r.app.state().unwrap().phones.as_deref(), Some("Headphones"));
+    let s = r.app.select_phones("Speakers").unwrap();
+    assert_eq!(s.phones.as_deref(), Some("Speakers"));
+    r.app.set_hear(true).unwrap();
+    assert_eq!(r.audio.hearing.lock().unwrap().clone().unwrap().out, "Speakers");
+    assert_eq!(code(r.app.select_phones("BlackHole 2ch")), "T5");
+}
+
+#[test]
 fn mix_sound_and_profiles_edit_the_draft() {
     let r = rig("edit");
     let mics = [MixMic {

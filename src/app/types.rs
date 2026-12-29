@@ -60,6 +60,7 @@ pub struct State {
     pub outputs: Vec<String>,
     pub output: String,
     pub headphones: Vec<String>,
+    pub speakers: Vec<String>,
     pub phones: Option<String>,
     pub hear: bool,
     pub dirty: bool,

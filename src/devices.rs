@@ -186,6 +186,14 @@ pub fn headphones(outs: &[String], worn: &[String]) -> Vec<String> {
     sure.chain(other).cloned().collect()
 }
 
+/// The real outputs that are not `headphones`: listening there can feed back.
+pub fn speakers(outs: &[String], headphones: &[String]) -> Vec<String> {
+    outs.iter()
+        .filter(|n| !is_virtual(n) && !headphones.contains(n))
+        .cloned()
+        .collect()
+}
+
 /// Windows calls most USB and Bluetooth headsets "Speakers (...)", so there the
 /// device's kind and connection count too, not only its name.
 pub fn worn(outs: &[(String, Device)]) -> Vec<String> {
@@ -353,6 +361,8 @@ mod tests {
         .map(String::from)
         .to_vec();
         assert_eq!(headphones(&outs, &[]), ["External Headphones", "USB Headset"]);
+        let loud = speakers(&outs, &headphones(&outs, &[]));
+        assert!(loud.iter().all(|n| !is_virtual(n) && !n.contains("Head")));
         let loud: Vec<String> = [
             "Built-in Output",
             "LG UltraFine (HDMI)",

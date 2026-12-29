@@ -73,6 +73,7 @@ struct Devices {
     inputs: Vec<String>,
     outputs: Vec<String>,
     headphones: Vec<String>,
+    speakers: Vec<String>,
 }
 
 #[derive(Default)]
@@ -203,6 +204,7 @@ impl App {
             inputs: self.audio.inputs(),
             outputs: self.audio.outputs(),
             headphones: self.audio.headphones(),
+            speakers: self.audio.speakers(),
         };
         i.devices = Some((Instant::now(), d.clone()));
         d
@@ -279,12 +281,13 @@ impl App {
     }
 
     fn phones(&self, i: &mut Inner) -> Option<String> {
-        let found = self.devices(i).headphones;
+        let d = self.devices(i);
+        // Speakers only when picked: the default is always headphones.
         i.prefs
             .phones
             .clone()
-            .filter(|p| found.contains(p))
-            .or_else(|| found.first().cloned())
+            .filter(|p| d.headphones.contains(p) || d.speakers.contains(p))
+            .or_else(|| d.headphones.first().cloned())
     }
 
     /// Keep "Hear myself" playing what the draft says.
@@ -437,6 +440,7 @@ impl App {
             outputs: auto,
             output,
             headphones: d.headphones.clone(),
+            speakers: d.speakers.clone(),
             phones: self.phones(i),
             hear: i.monitor.is_some(),
             dirty: !draft::same(&i.base, &i.draft) || i.mix_name != i.prefs.mix_name,
@@ -530,14 +534,17 @@ impl App {
         })
     }
 
-    /// The headphones to listen on; kept at once.
+    /// Where to listen on yourself (headphones, or speakers if picked); kept at once.
     pub fn select_phones(&self, value: &str) -> Result<State> {
         self.edit(|app, i| {
             // Empty goes back to the system's default.
             if value.is_empty() {
                 i.prefs.phones = None;
-            } else if !app.devices(i).headphones.iter().any(|h| h == value) {
-                return Err(AppError::new("T5", format!("{value} is not headphones")));
+            } else {
+                let d = app.devices(i);
+                if !d.headphones.iter().chain(&d.speakers).any(|h| h == value) {
+                    return Err(AppError::new("T5", format!("{value} cannot be listened on")));
+                }
             }
             i.prefs.phones = Some(value.into());
             app.save_prefs(i)?;

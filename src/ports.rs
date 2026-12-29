@@ -47,6 +47,8 @@ pub trait Audio: Send + Sync {
     fn names(&self) -> Vec<String>;
     /// Outputs that are safe to listen on.
     fn headphones(&self) -> Vec<String>;
+    /// The other real outputs: they can be listened on, at the risk of feedback.
+    fn speakers(&self) -> Vec<String>;
     fn meter(&self, mics: &[String]) -> Box<dyn Meter>;
     /// Record up to `secs` from `mics` (index in the setup, name). `tick` gets the
     /// seconds so far and the loudest mic's level and peak; false stops early.

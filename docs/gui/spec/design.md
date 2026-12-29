@@ -42,7 +42,7 @@ State {
   mics: [{name, present, in_mix, level_db, peak_db, gain_db, delay_ms}],
   mic: "auto" | "mix" | <name>, active_mic: name|null, mix_name,
   profiles: [{id, name, note, kind: "raw"|"builtin"|"user"|"adaptive", best_fit}], profile: id,
-  outputs: [name], output, headphones: [name], phones: name|null,
+  outputs: [name], output, headphones: [name], speakers: [name], phones: name|null,
   hear: bool, dirty: bool, level_db, login: bool, adaptive: bool
 }
 ```

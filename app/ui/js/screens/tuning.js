@@ -3,7 +3,8 @@ import { h, s } from '../dom.js';
 import { t } from '../i18n.js';
 import { tc } from '../core.js';
 import { app, call, fail, go, isSetup, step } from '../app.js';
-import { btn, card, copy, dim, foot, grow, header, icon, mark, meter, page, titleRow, tuneWay } from '../ui.js';
+import { btn, card, copy, dim, foot, grow, header, highlight, icon, mark, meter, page, titleRow, tuneWay } from '../ui.js';
+import { curve } from './sound.js';
 
 const PHASE = {
   level: 'Level', room: 'Room', lines: 'Tune', takecheck: 'Takecheck', extra: 'Extra',
@@ -167,7 +168,7 @@ const Findings = screen((tn) => {
 });
 
 function toneCurve(now, proposed) {
-  const d = (v) => v.map((db, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, v.length - 1)) * 800).toFixed(1)} ${(95 - db * 6).toFixed(1)}`).join('');
+  const d = (v) => curve(v.map((db, i) => [(i / Math.max(1, v.length - 1)) * 800, 95 - db * 6]));
   return s('svg', { viewBox: '0 0 800 190', preserveAspectRatio: 'none', role: 'img', 'aria-label': t('Tone curve: now dashed, proposed solid'), style: 'width:100%;height:130px' },
     s('path', { d: 'M0 47H800M0 95H800M0 142H800', stroke: 'var(--line)', fill: 'none' }),
     s('path', { d: d(now), fill: 'none', stroke: 'var(--dim)', 'stroke-width': 2, 'stroke-dasharray': '6 6' }),
@@ -245,11 +246,15 @@ const AskAI = screen(() => {
     card({},
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, `1 · ${t('Copy the prompt into your AI assistant')}`),
         btn(app.local.copied ? t('Copied') : t('Copy prompt'), () => copy(prompt), 'go', { disabled: !prompt })),
-      h('div', { class: 'code', tabindex: 0 }, prompt),
+      h('div', { class: 'code', tabindex: 0 }, highlight(prompt)),
       h('span', { class: 'dim' }, t('Settings and measured numbers only. No audio leaves this computer.'))),
     card({},
       h('h2', null, `2 · ${t('Paste the answer: commands or a profile')}`),
-      h('textarea', { class: 'code', 'aria-label': t('The AI answer'), spellcheck: 'false', value: app.local.answer ?? app.ai?.text ?? '', oninput: (e) => { app.local.answer = e.target.value; app.render(); } }),
+      h('div', { class: 'paste' },
+        h('div', { class: 'code', 'aria-hidden': 'true' }, highlight(app.local.answer ?? app.ai?.text ?? ''), '\n'),
+        h('textarea', { class: 'code', 'aria-label': t('The AI answer'), spellcheck: 'false', value: app.local.answer ?? app.ai?.text ?? '',
+          oninput: (e) => { app.local.answer = e.target.value; app.render(); },
+          onscroll: (e) => { e.target.previousSibling.scrollTop = e.target.scrollTop; } })),
       h('span', { class: 'dim' }, t('micmic reads the settings from it. It never runs what you paste.'))),
     foot(btn(`← ${t('Back')}`, () => go('Compare')), grow(),
       btn(`${t('Check answer')} →`, async () => {
@@ -289,7 +294,7 @@ const answer = (kind) => screen((tn) => {
         ? t('Read as a profile: “{name}”', { name: profileTitle(ai.text) })
         : t('Read as commands · {n} settings', { n: ai.changes.length })}`),
       profile
-        ? h('div', { class: 'code' }, ai.text.slice(0, 600))
+        ? h('div', { class: 'code' }, highlight(ai.text.slice(0, 600)))
         : h('span', { class: 'dim' }, t('Unknown settings are skipped, and values are kept inside their limits.'))),
     card({ style: 'gap:0' }, h('h2', { style: 'padding-bottom:12px' }, t('What would change · now → suggested')),
       ai.changes.map((c) => h('div', { class: 'line' }, h('span', { class: 'grow' }, t(c.label)),

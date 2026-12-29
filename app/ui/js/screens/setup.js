@@ -15,7 +15,9 @@ async function check() {
   return r?.items;
 }
 
-const items = (list) => card({ style: 'gap:0' }, list.map((i) =>
+// Settings and other copies are only worth a row when something is wrong.
+const quiet = (i) => (i.id === 'config' || i.id === 'running') && i.status === 'ok';
+const items = (list) => card({ style: 'gap:0' }, list.filter((i) => !quiet(i)).map((i) =>
   row(...setupText(i), mark(i.status))));
 
 // The meters are not open before the permission step, so it is not a to-do yet.
@@ -116,8 +118,9 @@ const Permission = {
     const list = app.local.items || [];
     const perm = list.find((i) => i.id === 'permission');
     const shown = list.filter((i) => isDriver(i) || i === perm);
-    return setupPage(2, t('Allow the microphone'),
-      card({ style: 'gap:0' }, shown.map((i) => row(...setupText(i), mark(i.status),
+    const asks = (i) => (i === perm && i.status !== 'ok' && !app.local.asked ? { ...i, note: 'Your computer asks once. Audio stays on this computer.' } : i);
+    return setupPage(3, t('Allow the microphone'),
+      card({ style: 'gap:0' }, shown.map((i) => row(...setupText(asks(i)), mark(i.status),
         i === perm && i.status !== 'ok' && btn(t('Allow microphone'), async () => {
           if ((await call('permission_request')) !== undefined) { app.local.asked = Date.now(); check(); }
         }, 'go')))),
@@ -159,7 +162,8 @@ const Setup = {
         h('div', { class: 'line', style: 'min-height:72px' },
           btn([h('span', { class: 'amb', 'aria-hidden': 'true', style: 'font-size:20px;line-height:1' }, '+'), h('b', null, t('Mixed mic…')), dim(t('Use several mics together'))],
             () => go('SetupMix'), '', { style: 'flex:1;gap:10px' }))),
-      foot(link(`← ${t('Back')}`, 'Permission'), grow(), btn(t('Continue'), () => step('tune'), 'go', { disabled: !present.length })));
+      foot(link(`← ${t('Back')}`, 'Permission'), grow(),
+        btn(`${chosen ? t('Use {mic}', { mic: chosen }) : t('Continue')} →`, () => step('tune'), 'go', { disabled: !present.length })));
   },
 };
 

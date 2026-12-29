@@ -38,6 +38,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, event| {
+            if let WindowEvent::ThemeChanged(theme) = event {
+                window::paint(w.app_handle(), *theme);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 window::remember(w.app_handle());
                 if w.app_handle().try_state::<tray::Present>().is_some() {

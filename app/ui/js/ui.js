@@ -11,10 +11,10 @@ const PATHS = {
   muted: 'M3 3l18 18M9 9v2a3 3 0 0 0 4.5 2.6M15 10V6a3 3 0 0 0-5.7-1.3M5 11a7 7 0 0 0 11 5.7M19 11a7 7 0 0 1-.6 2.8M12 18v3',
   person: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-6 8-6s8 2 8 6',
   again: 'M4 12a8 8 0 1 0 2.5-5.8M4 4v5h5',
-  pen: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  pen: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   info: 'M12 11v7M12 6v.5',
   spark: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
-  mix: 'M6 4v16M12 4v16M18 4v16M4 14h4M10 8h4M16 16h4',
+  mix: 'M6 4v3c0 4 6 4 6 8v5M18 4v3c0 4-6 4-6 8',
 };
 export const icon = (name, size = 18) => s('svg', {
   'aria-hidden': 'true', width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
@@ -110,7 +110,10 @@ export function dropdown(summary, items, attrs = {}) {
       it.sel ? 'sel' : '', { style: it.style, 'aria-current': it.sel && 'true' }))));
 }
 
-export const hearSwitch = () => sw(t('Hear myself'), app.state.hear, (on) => call('set_hear', { on }));
+export const speakerWarning = () => app.state.speakers?.includes(app.state.phones)
+  && h('small', { class: 'warn', role: 'status' }, t('Speakers can feed back into your mic.'));
+export const hearSwitch = () => h('span', { class: 'hear' },
+  sw(t('Hear myself'), app.state.hear, (on) => call('set_hear', { on })), speakerWarning());
 export const flag = (code) => h('img', { class: 'flag', src: `flags/${code.replace(/[^a-z]/g, '')}.svg`, alt: '' });
 
 export async function copy(text) {
@@ -125,3 +128,21 @@ export async function copy(text) {
 
 export const leaveSetup = () => btn(t('Leave setup'), () => go('NotFinished'));
 export const quit = () => closeWindow();
+
+// Colours of the pasted or copied text: commands, the prompt and profile JSON.
+const TOKEN = /(##)([^\n]*)|("(?:[^"\\\n]|\\.)*")(?=\s*:)|("(?:[^"\\\n]|\\.)*"|micmic profile JSON)|\b(micmic)\b|\b(set)(?= )|([{}\[\],:=])|(?<![\w.])(-?\d+(?:\.\d+)?(?: ?(?:dBFS|dB|Hz)\b)?)/g;
+export function highlight(text) {
+  const number = text.trimStart().startsWith('{') ? 'warn' : 'good';
+  const out = [];
+  let at = 0;
+  const put = (cls, part) => out.push(h('span', { class: cls }, part));
+  for (const m of text.matchAll(TOKEN)) {
+    const [all, hash, heading, key, str, name, set, punct, num] = m;
+    out.push(text.slice(at, m.index));
+    at = m.index + all.length;
+    if (hash) { put('low', hash); put('amb', heading); }
+    else put(key || name ? 'amb' : str ? 'good' : set ? 'low' : punct ? 'dim' : num ? number : '', all);
+  }
+  out.push(text.slice(at));
+  return out;
+}

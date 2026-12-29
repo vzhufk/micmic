@@ -43,6 +43,11 @@ function noMicCard(st) {
 
 function problemCard(problem) {
   const e = app.errors.find((x) => x.code === problem.code);
+  // Muted is a state, not a fault: one line, and Unmute is already under the mic.
+  if (problem.code === 'F5' && e) {
+    return card({ role: 'alert', class: 'notice', style: 'border-color:var(--warn)' },
+      mark('todo'), h('b', { class: 'warn' }, t(e.title)), dim(t(e.why)));
+  }
   const color = !e || e.severity === 'bad' ? 'bad' : 'warn';
   return card({ role: 'alert', style: `border-color:var(--${color})` },
     h('div', { class: `big ${color}` }, mark(color === 'bad' ? 'bad' : 'todo'), ` ${e ? t(e.title) : t('Something went wrong')}`),

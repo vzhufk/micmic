@@ -4,7 +4,7 @@ The blueprint is `docs/gui/design/` (one HTML page per screen, shared `style.css
 
 ## General
 
-- G1 Window: opens 1120x860 or 90% of the screen if smaller, minimum 720x560, remembers its size. Content scrolls; the button bar stays at the bottom (back on the left, main action last on the right).
+- G1 Window: draws the 1120x860 design at 80% (896x688, or 90% of a smaller screen; minimum 576x448), remembers its size, and its title bar takes the theme's colour on macOS. Content scrolls; the button bar stays at the bottom (back on the left, main action last on the right).
 - G2 Look: `style.css` as designed. Dark and light follow the system. No network requests of any kind; local font fallbacks only.
 - G3 Keyboard: everything works without a mouse. Visible focus ring. Progress and results use `role=status`; failure cards `role=alert`.
 - G4 Text: all visible text comes from one string table per language. Languages: English, Ukrainian, Romanian, German, French, Spanish, Italian, Portuguese, Polish, Dutch, Czech. Follows the system locale until the user picks one; unknown locale means English. Flags are drawn as images (Windows has no flag emoji).
@@ -33,7 +33,7 @@ The blueprint is `docs/gui/design/` (one HTML page per screen, shared `style.css
 
 ## Done means
 
-1. Every screen in F1 to F12 is reachable in the app and matches its design page at 1120x860 and 720x560.
+1. Every screen in F1 to F12 is reachable in the app and matches its design page at 1120x860 and 720x560 (page sizes, before the 80% zoom).
 2. Every error code in `errors.json` has a screen and each of its buttons does what its label says.
 3. `cargo test`, `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` pass.
 4. Everything is checked against the simulator only; what needs real hardware is listed in `docs/TESTING.md`.

@@ -52,6 +52,7 @@ const state = {
   outputs: ['MicMic'],
   output: 'MicMic',
   headphones: ['Headphones', 'Headset'],
+  speakers: ['Speakers'],
   phones: null,
   hear: false,
   dirty: false,

@@ -73,7 +73,8 @@
  "Exported {file}": "Exported {file}",
  "Profile imported.": "Profile imported.",
  "Listening": "Listening",
- "Headphones for listening": "Headphones for listening",
+ "Speakers can feed back into your mic.": "Speakers can feed back into your mic.",
+ "Listening device": "Listening device",
  "Used by Hear myself": "Used by Hear myself",
  "System default": "System default",
  "Profiles": "Profiles",
@@ -667,5 +668,7 @@
  "air (breath, sparkle) {a} -> {b} dB": "air (breath, sparkle) {a} -> {b} dB",
  "your settings": "your settings",
  "Gain": "Gain",
- "Delay": "Delay"
+ "Delay": "Delay",
+ "Use {mic}": "Use {mic}",
+ "Use this mix": "Use this mix"
 }

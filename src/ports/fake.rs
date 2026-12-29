@@ -20,6 +20,7 @@ pub struct FakeAudio {
     pub inputs: Mutex<Vec<String>>,
     pub outputs: Mutex<Vec<String>>,
     pub headphones: Mutex<Vec<String>>,
+    pub speakers: Mutex<Vec<String>>,
     /// Level every meter reads, dBFS.
     pub level_db: Mutex<f32>,
     /// What the next recordings return, in order (mono, 48 kHz).
@@ -107,6 +108,9 @@ impl Audio for FakeAudio {
 
     fn headphones(&self) -> Vec<String> {
         lock(&self.headphones).clone()
+    }
+    fn speakers(&self) -> Vec<String> {
+        lock(&self.speakers).clone()
     }
 
     fn meter(&self, mics: &[String]) -> Box<dyn Meter> {

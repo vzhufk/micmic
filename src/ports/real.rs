@@ -119,6 +119,14 @@ impl Audio for RealAudio {
         devices::headphones(&names, &devices::worn(&found))
     }
 
+    fn speakers(&self) -> Vec<String> {
+        let outs: Vec<String> = devices::outputs(&devices::host())
+            .into_iter()
+            .map(|(n, _)| n)
+            .collect();
+        devices::speakers(&outs, &self.headphones())
+    }
+
     fn meter(&self, mics: &[String]) -> Box<dyn Meter> {
         let heard = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));

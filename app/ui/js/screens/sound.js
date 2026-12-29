@@ -48,7 +48,7 @@ function setBand(i, hz, db) {
 }
 
 /** Smooth path through the points (Catmull-Rom). */
-function curve(pts) {
+export function curve(pts) {
   if (pts.length < 2) return '';
   const all = [[0, pts[0][1]], ...pts, [800, pts.at(-1)[1]]];
   let d = `M${all[0]}`;
@@ -149,7 +149,7 @@ function view() {
   const mode = MODES.find((m) => m[0] === set.denoise.mode) || MODES[0];
   return page(head,
     card({},
-      h('div', { class: 'row' },
+      h('div', { class: 'row legend' },
         h('h2', { class: 'grow', style: 'flex:1 1 260px' }, t('Equaliser · talk, then drag points until the bars fill the ghosts')),
         h('span', { class: 'mono dim' }, t('keys: Tab, then ↑↓ level, ←→ pitch')),
         h('span', { class: 'mono amb' }, `▮ ${t('you, live')}`),

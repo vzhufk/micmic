@@ -33,3 +33,6 @@
 | `micmic run` in a terminal prints lines and a live level line; "Hear myself" (`h`) went with the panel | CLI commands only; `micmic run --out` headphones does the same |
 | `adaptive` keeps printing from the library | Its printers use private state; moving them was not cheap |
 | `docs/UI.md` removed | It described only the removed screens |
+| The window draws the pages at 80% | The owner found the design's sizes too big |
+| Speakers can be picked for listening, with a warning; never by default | The owner's choice; the output callers get stays a virtual cable |
+| Muted on Home is one line without a button; the header logo has no padding | Unmute is already under the mic; the logo lines up with the content |

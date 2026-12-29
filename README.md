@@ -3,18 +3,52 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/vzhufk/micmic/releases/latest"><img src="https://img.shields.io/github/v/release/vzhufk/micmic?color=f0a83a&labelColor=12100e" alt="Latest release"></a>
   <a href="https://github.com/vzhufk/micmic/actions/workflows/ci.yml"><img src="https://github.com/vzhufk/micmic/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="#licence"><img src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-blue" alt="Licence: MIT OR Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-f0a83a?labelColor=12100e" alt="macOS, Windows, Linux">
+  <a href="#licence"><img src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-f0a83a?labelColor=12100e" alt="Licence: MIT OR Apache-2.0"></a>
 </p>
 
 # micmic
 
-**"Sorry, can you speak up?" No more.** micmic is a tiny command line tool (with a desktop app you can build) that listens to all your mics, picks the clearest one, levels and cleans your voice, and hands your call app a single virtual microphone. It records you once, measures your voice and proposes the fix. Written in Rust, for macOS, Windows and Linux.
+**"Sorry, can you speak up?" No more.** micmic listens to all your mics, picks the clearest one, levels and cleans your voice, and hands your call app a single virtual microphone. It records you once, measures your voice and proposes the fix. A desktop app, with the same engine on the command line. Written in Rust, for macOS, Windows and Linux. Audio never leaves your computer.
 
 *Mic* is Romanian for "small". *Mic* is also short for microphone. micmic: a small mic tool.
 
+<p align="center">
+  <img src="assets/screenshots/home.png" alt="Home: the mic in use with its level, the voice profile and the output" width="720">
+</p>
+
+## What you get
+- **One virtual mic** for Teams, Zoom, Discord or any call app.
+- **Tune my voice**: a level check, five short lines, plain-words findings, then listen to now against proposed and apply, or undo. Or paste a prompt into your own AI chat and paste its answer back.
+- **Noise suppression, equaliser, auto-level, compressor, de-esser**, with fifteen built-in profiles and your own.
+- **Several mics**: the clearest one wins, or mix them with per-mic delay and level.
+- **Guided setup** that explains every failure and how to get past it, a tray menu, dark and light themes, eleven languages.
+
+| Edit the sound | Tune your voice |
+|---|---|
+| <img src="assets/screenshots/sound.png" alt="Equaliser with your voice against clear speech, and noise cancelling" width="420"> | <img src="assets/screenshots/tune.png" alt="Now against proposed, each to listen to" width="420"> |
+| **Record a few lines** | **Mix several mics** |
+| <img src="assets/screenshots/record.png" alt="Recording line by line with a live level" width="420"> | <img src="assets/screenshots/mix.png" alt="A mixed mic with per-mic gain and delay" width="420"> |
+| **Light theme** | |
+| <img src="assets/screenshots/home-light.png" alt="Home in the light theme" width="420"> | Screenshots show example devices. |
+
 ## Install
 Two steps: the audio driver, then micmic. Call apps hear micmic through a **virtual mic**, which the operating system needs a driver for.
+
+### Desktop app
+Do step 1 (the driver) for your system below, then take the app from [Releases](https://github.com/vzhufk/micmic/releases/latest) (from 3.0.0):
+
+| System | File | Then |
+|---|---|---|
+| macOS (Apple silicon and Intel) | `micmic-desktop-…-macos-universal.dmg` | Drag micmic to Applications |
+| Windows (x64) | `micmic-desktop-…-windows-x64-setup.exe` | Run it |
+| Linux (x86_64) | `micmic-desktop-…-linux-x64.deb` or `.AppImage` | `sudo apt install ./micmic-desktop-*.deb`, or make the AppImage executable and run it |
+
+The app is **not signed**: on Windows choose **More info > Run anyway**; on macOS open it once, then allow it in **System Settings > Privacy & Security**. It starts with a setup that checks each step. The app and the command line share their settings, so you can have both.
+
+**The command line**, below, installs with one command per system.
 
 ### Windows (x64)
 1. **Driver.** Download [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio, extract the zip, right-click `VBCABLE_Setup_x64.exe` > **Run as administrator**, click **Install Driver**, restart. VB-CABLE is donationware (www.vb-cable.com), all participations are welcome.
@@ -44,7 +78,7 @@ The [script](scripts/install.sh) checks the SHA-256 and installs to `/usr/local/
 #### Asking IT for the Mac audio driver
 Send this as it is:
 
-> I would like to use micmic (https://github.com/vzhufk/micmic, MIT or Apache-2.0), a terminal tool that cleans up my microphone for calls. I need one thing from you: the BlackHole 2ch virtual audio driver by Existential Audio (https://github.com/ExistentialAudio/BlackHole, open source, GPL-3.0), installed with `brew install --cask blackhole-2ch` or the installer from https://existential.audio/blackhole/, followed by a restart. It installs to /Library/Audio/Plug-Ins/HAL, which needs administrator rights. micmic itself installs in my home folder without them. Please note that micmic's download is not signed or notarised by Apple; the install script checks it against the SHA-256 sums published with the release. micmic has no network code: audio is processed on this Mac. It will ask for microphone access for the terminal it runs in.
+> I would like to use micmic (https://github.com/vzhufk/micmic, MIT or Apache-2.0), a tool that cleans up my microphone for calls. I need one thing from you: the BlackHole 2ch virtual audio driver by Existential Audio (https://github.com/ExistentialAudio/BlackHole, open source, GPL-3.0), installed with `brew install --cask blackhole-2ch` or the installer from https://existential.audio/blackhole/, followed by a restart. It installs to /Library/Audio/Plug-Ins/HAL, which needs administrator rights. micmic itself installs in my home folder without them. Please note that micmic's download is not signed or notarised by Apple; the install script checks it against the SHA-256 sums published with the release. micmic has no network code: audio is processed on this Mac. It will ask for microphone access for itself, or for the terminal it runs in.
 
 ### Linux (x86_64)
 No driver: micmic makes the **MicMic** mic itself with `pactl` (PipeWire or PulseAudio).
@@ -65,7 +99,7 @@ A virtual mic has two ends: micmic plays into one, your call app records from th
 | macOS | **MicMic Virtual Device** and **BlackHole 2ch**, each as mic and speaker | nothing | macOS gives no way to hide a device from outside its driver. Pick **MicMic Virtual Device** as the mic and ignore the rest. To remove that entry, delete it in Audio MIDI Setup (micmic makes it again at its next start). One device only needs a BlackHole rebuilt under the name MicMic instead of the Homebrew one ([script](scripts/macos-virtual-mic.sh), needs Xcode) |
 | Linux | **MicMic** (mic), **MicMic-internal** (speaker) and its monitor | nothing | micmic plays into **MicMic-internal**, and every sink has a monitor. They last until the sound server restarts |
 
-### First run
+### First run (command line)
 Open a new terminal. `micmic check` says whether the virtual mic and your mic are there (with the fix if not), `micmic doctor` tunes your voice, and `micmic autostart on` starts micmic now and at every login (`micmic start` without the login part). In your call app, choose **MicMic Virtual Device** (macOS) or **MicMic** (Linux; Windows after `micmic virtual-mic`, **CABLE Output** before) as the microphone.
 
 ### From source
@@ -86,15 +120,15 @@ This builds micmic and puts it in `~/.cargo/bin`, so `micmic` works in any termi
 After `git pull`, run `cargo install --path .` again to update. `cargo uninstall micmic` removes it.
 
 ## Status
-**Early.** 2.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
+**Early.** 3.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
 
-| Platform | State |
-|---|---|
-| macOS | Used by hand with real mics |
-| Windows | Built, unit-tested and install-tested in CI; little tried by hand |
-| Linux | Built, unit-tested and install-tested in CI, not tried by hand |
+| Platform | Command line | Desktop app |
+|---|---|---|
+| macOS | Used by hand with real mics | New in 3.0.0, little tried with real mics |
+| Windows | Built, unit-tested and install-tested in CI; little tried by hand | Built and unit-tested in CI, not tried by hand |
+| Linux | Built, unit-tested and install-tested in CI, not tried by hand | Built and unit-tested in CI, not tried by hand |
 
-Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the doctor on more voices and mics, test on real Windows and Linux machines, a signed MicMic driver, Homebrew and winget packages.
+Next up (the full plan is in [docs/ROADMAP.md](docs/ROADMAP.md)): try the app and the doctor on more voices and mics, test on real Windows and Linux machines, signed installers and a signed MicMic driver, Homebrew and winget packages.
 
 ## Use
 micmic is a set of commands. `micmic` alone prints them.
@@ -204,15 +238,13 @@ micmic run --out "Headphones" --muted             # listen test: never speakers
 ```
 Settings live in `~/.config/micmic/` (`%APPDATA%\micmic\` on Windows): `config.json` and `profiles/`, plus `status.json` and `micmic.log` while micmic runs in the background.
 
-## Desktop app
-`app/` holds a desktop app (Tauri 2) over the same engine and settings as the commands: a window with first-time setup, the mics, the sound editor, profiles and guided tuning, and a tray menu. It is new, has only been run against the simulated computer and is not part of any release: build it yourself.
-
+## Building the desktop app
 ```
 cargo install tauri-cli
 cd app
 cargo tauri build
 ```
-The result is under `target/release/bundle/`. It is not signed or notarised, so the system warns before opening it. On Linux the build needs the WebKitGTK and tray libraries [Tauri lists](https://tauri.app/start/prerequisites/). It needs the same virtual mic as the commands: BlackHole on macOS, VB-CABLE on Windows (the drivers above), `pactl` on Linux.
+The result is under `target/release/bundle/`. On Linux the build needs the libraries in [scripts/app-linux-deps.sh](scripts/app-linux-deps.sh).
 
 ## What it does
 - **Mic choice**: auto-pick the clearest mic (speech above its own noise floor, crossfaded, with hysteresis), fix one, or **overlay** them with per-mic delay and level.
@@ -230,4 +262,4 @@ The result is under `target/release/bundle/`. It is not signed or notarised, so 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Licence
-Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Licences of the crates built into the binaries are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Licences of the crates built into the command line are in [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES); the desktop app carries its own list inside its bundle.

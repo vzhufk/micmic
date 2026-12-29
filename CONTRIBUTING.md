@@ -8,7 +8,7 @@ cargo fmt
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
-CI runs the same on Linux, macOS and Windows, and also checks the oldest supported Rust (1.88), dependency licences and advisories (`cargo deny check`) and the shell scripts (`shellcheck`).
+CI runs the same on Linux, macOS and Windows (and with `-p micmic-app` for the desktop app), and also checks the oldest supported Rust (1.88), dependency licences and advisories (`cargo deny check`) and the shell scripts (`shellcheck`).
 
 If you add, remove or replace a dependency, run `scripts/third-party-notices.sh` and commit `THIRD-PARTY-NOTICES`; CI fails when it is out of date (this includes Dependabot updates that change a crate or a licence text).
 

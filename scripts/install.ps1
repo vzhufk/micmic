@@ -34,7 +34,7 @@ function Install-Micmic {
     }
 
     $line = Get-Content (Get-ReleaseFile 'SHA256SUMS') |
-        Where-Object { $_ -match '-windows-x64\.msi$' } | Select-Object -First 1
+        Where-Object { $_ -match '-windows-x64\.msi$' -and $_ -notmatch 'micmic-desktop-' } | Select-Object -First 1
     if (-not $line) { throw 'This release has no Windows installer.' }
     $sum, $name = $line -split '\s+\*?', 2
     $msi = Get-ReleaseFile $name

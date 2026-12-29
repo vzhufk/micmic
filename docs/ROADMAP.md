@@ -15,8 +15,15 @@ Status: runs on macOS with real mics. Windows and Linux are little tried by hand
 - [x] `micmic autostart on|off` (macOS launchd, Windows Run key, Linux XDG autostart). Windows and Linux paths not yet tried on a machine.
 - [x] Everyday background job: `micmic start | status | stop`, `run --background` (log file, never a real output, one feeder only), heartbeat `status.json`, stop without signals, login item runs `run --background` and stays stopped after `micmic stop`. Windows and Linux spawn not yet tried on a machine.
 - [x] Desktop app (`app/`, Tauri 2) in place of the terminal home screen, run panel and setup. Tried against the simulated computer only (`docs/TESTING.md`).
-- [ ] Try the app on real hardware and on Windows and Linux; signed bundles.
-- [ ] Owner: allow MPL-2.0 and decide on the GTK3 crates in `deny.toml`, and let CI build `app/`, before the app is released.
+- [x] 3.0.0: the app at 80% size with a themed title bar, restart of onboarding, speakers for listening; CI builds and tests the app and releases it next to the command line.
+- [ ] Release 3.0.0: merge, let CI pass on all three systems (the app has never been compiled on Windows or Linux), push the `v3.0.0` tag, try the draft's installers, publish.
+- [ ] Try the app on real hardware: mic permission, BlackHole, login item, tray clicks, close button, profile import and export, copy buttons.
+- [ ] Try the app on Windows and Linux.
+- [ ] Signed and notarised app and installers.
+- [ ] Have native speakers read the ten translations; translate the text the core still writes in English.
+- [ ] Third-party licence texts for the app's crates that publish none (they are listed by name and source).
+- [ ] Linux app: Tauri still uses the GTK3 bindings, which are no longer maintained; move when Tauri does.
+- [ ] App: "Applied. Callers hear it now." also shows after applying "Keep what I have now".
 - [ ] Try `doctor` on several real voices and mics; tune the wording, thresholds and score weights (all are rules of thumb so far).
 - [x] Male and female reference spectra below 250 Hz (picked by pitch) instead of one combined curve.
 - [ ] Calibrate the "s" measure against the de-esser's own detector.

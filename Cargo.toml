@@ -1,15 +1,15 @@
 [package]
 name = "micmic"
-version = "2.0.0"
+version = "3.0.0"
 edition = "2024"
 rust-version = "1.88"
-description = "Cross-platform CLI that picks the clearest mic, levels and cleans your voice, and feeds a virtual microphone. Tuned from the terminal, with a doctor that measures your voice."
+description = "Clear voice on every call: picks your best mic, cleans and levels your voice, and feeds a virtual microphone. Desktop app and command line."
 license = "MIT OR Apache-2.0"
-keywords = ["audio", "microphone", "dsp", "voice", "cli"]
+keywords = ["audio", "microphone", "noise-suppression", "voice", "virtual-mic"]
 categories = ["multimedia::audio", "command-line-utilities"]
 readme = "README.md"
 repository = "https://github.com/vzhufk/micmic"
-exclude = [".github/", "CLAUDE.md", "target/"]
+exclude = [".github/", "CLAUDE.md", "target/", "assets/screenshots/"]
 
 # The desktop app (`app/`, needs a web view) is built only when asked for
 # (`-p micmic-app` or `--workspace`); plain cargo commands stay the command line's.

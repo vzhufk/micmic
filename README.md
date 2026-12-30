@@ -47,7 +47,7 @@ Two steps: the audio driver, then the app. Call apps hear micmic through a **vir
 
 | System | File | Then |
 |---|---|---|
-| macOS (Apple silicon and Intel) | `micmic-desktop-…-macos-universal.dmg` | Drag micmic to Applications |
+| macOS (Apple silicon and Intel) | `micmic-desktop-…-macos-universal.dmg` from [3.0.0](https://github.com/vzhufk/micmic/releases/tag/v3.0.0), the last release with a Mac app | Drag micmic to Applications |
 | Windows (x64) | `micmic-desktop-…-windows-x64-setup.exe` | Run it |
 | Linux (x86_64) | `micmic-desktop-…-linux-x64.deb` or `.AppImage` | `sudo apt install ./micmic-desktop-*.deb`, or make the AppImage executable and run it |
 

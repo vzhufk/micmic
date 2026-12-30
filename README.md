@@ -58,7 +58,7 @@ It starts with a setup that checks each step. Then, in your call app, pick the v
 Prefer a terminal? The same engine has a [command line](docs/cli.md).
 
 ## Status
-**Early.** 3.0.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
+**Early.** 3.1.0 is the latest [release](https://github.com/vzhufk/micmic/releases).
 
 | Platform | Status |
 |---|---|

@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [Unreleased]
 
-## [Unreleased]
+## [3.1.0]
 
 ### Added
 - Input gain, output level and a de-popper; voice effects (pitch, voice size, reverb, echo); hearing volume for "Hear myself" (`micmic setup monitor_db=-6`). All in the app, `micmic set`, the AI prompt; the doctor suggests input gain and the de-popper.

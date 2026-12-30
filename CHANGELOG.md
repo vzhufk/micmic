@@ -6,7 +6,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org): 
 
 ## [3.1.0]
 
-**No macOS builds**: the hosted macOS runners did not take the jobs. On a Mac use 3.0.0 or build from source.
+**No macOS desktop app** (the hosted macOS runner did not take the job); the macOS command line is released. For the app on a Mac use 3.0.0 or build from source.
 
 ### Added
 - Input gain, output level and a de-popper; voice effects (pitch, voice size, reverb, echo); hearing volume for "Hear myself" (`micmic setup monitor_db=-6`). All in the app, `micmic set`, the AI prompt; the doctor suggests input gain and the de-popper.

@@ -22,6 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { platform: macos, os: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin" }
           - { platform: linux, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
           - { platform: windows, os: windows-latest, targets: x86_64-pc-windows-msvc }
     steps:
@@ -128,13 +129,13 @@ jobs:
 
           | System | Download |
           |---|---|
-          | macOS | No build in this release: use [3.0.0](https://github.com/$GITHUB_REPOSITORY/releases/tag/v3.0.0) |
+          | macOS | No desktop app: use [3.0.0](https://github.com/$GITHUB_REPOSITORY/releases/tag/v3.0.0). The command line (\`micmic-*-macos.dmg\`) is here. |
           | Windows | \`micmic-desktop-*-windows-x64-setup.exe\` |
           | Linux | \`micmic-desktop-*-linux-x64.deb\` or \`.AppImage\` |
 
-          The app needs the virtual mic driver: VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
+          The app needs the virtual mic driver: BlackHole on macOS, VB-CABLE on Windows ([README](https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_REF_NAME#install)).
 
-          If your system warns that an app is unsigned: on Windows choose **More info > Run anyway**.
+          If your system warns that an app is unsigned: on Windows choose **More info > Run anyway**; on macOS allow it in **System Settings > Privacy & Security**.
 
           The other files are the [command line](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/cli.md). Changes: [CHANGELOG](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
           EOF

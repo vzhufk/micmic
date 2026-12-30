@@ -25,9 +25,8 @@ The audio driver needs an administrator; micmic itself does not. No administrato
    Without [Homebrew](https://brew.sh), use the installer from [existential.audio](https://existential.audio/blackhole/).
 2. **micmic.**
    ```
-   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | MICMIC_VERSION=3.0.0 sh
+   curl -fsSL https://raw.githubusercontent.com/vzhufk/micmic/main/scripts/install.sh | sh
    ```
-   3.0.0 is the last release with a Mac build.
 
 The [script](../scripts/install.sh) checks the SHA-256 and installs to `/usr/local/bin` (asks for your password). If your account is not an administrator, the password step fails, or you set `MICMIC_USER=1` (`curl ... | MICMIC_USER=1 sh`), it installs to `~/.local/bin` for you only; if that folder is not on your PATH, it prints the line that adds it. By hand instead (needs an administrator): open `micmic.pkg` inside the `.dmg` from [Releases](https://github.com/vzhufk/micmic/releases/latest); it is not signed, so allow it in **System Settings > Privacy & Security**. micmic creates **MicMic Virtual Device** over BlackHole when it starts; BlackHole stays listed too (see [Extra audio devices](#extra-audio-devices)).
 

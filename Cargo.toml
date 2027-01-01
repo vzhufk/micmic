@@ -35,7 +35,7 @@ strip = true
 
 [target.'cfg(windows)'.dependencies]
 # Both already come with cpal; used to rename and disable VB-Cable's endpoints.
-windows-core = "0.62"
+windows-core = "0.101"
 windows = { version = "0.62", features = [
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
